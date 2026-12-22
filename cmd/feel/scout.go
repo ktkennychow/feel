@@ -61,6 +61,12 @@ func (j *job) pause() error {
 	return j.ctx.Err()
 }
 
+// rest gives up what is left of this Update.
+func (j *job) rest() error {
+	j.until = time.Time{}
+	return j.pause()
+}
+
 // wait goes on once ok is true.
 func (j *job) wait(g *guest, ok func() bool) error {
 	for {
@@ -104,8 +110,8 @@ func (j *job) scout(sz size, values map[string][]float64) (*guest, error) {
 			return s.g, s.g.outfit(sz)
 		default:
 		}
-		j.until = time.Time{} // nothing to do until the game is there
-		if err := j.pause(); err != nil {
+		// There is nothing to do until the game is there.
+		if err := j.rest(); err != nil {
 			return nil, err
 		}
 	}

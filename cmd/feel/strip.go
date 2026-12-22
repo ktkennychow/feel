@@ -207,6 +207,10 @@ func (l *lab) filmStrip(q url.Values, out **image.RGBA) (func(*job) error, error
 				return err
 			}
 		}
+		// Reading waits for the GPU. After a frame it has less left to do.
+		if err := j.rest(); err != nil {
+			return err
+		}
 		*out = pixels(sheet)
 		return nil
 	}, nil

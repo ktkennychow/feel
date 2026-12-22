@@ -174,14 +174,18 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 		}
 		// read brings the first n pictures back. It waits for the GPU once, so it
 		// costs about the same for many as for one.
-		read := func(n int) (pictures [][]byte) {
+		read := func(n int) (pictures [][]byte, err error) {
+			// Reading waits for the GPU. After a frame it has less left to do.
+			if err := j.rest(); err != nil {
+				return nil, err
+			}
 			size := 4 * p.mw * p.mh
 			pix := make([]byte, n*size)
 			sheet.SubImage(image.Rect(0, 0, p.mw, n*p.mh)).(*ebiten.Image).ReadPixels(pix)
 			for i := range n {
 				pictures = append(pictures, pix[i*size:(i+1)*size])
 			}
-			return pictures
+			return pictures, j.rest() // comparing them takes a while too
 		}
 
 		if err := fresh(values); err != nil {
@@ -193,7 +197,10 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 				return err
 			}
 		}
-		first := read(2)
+		first, err := read(2)
+		if err != nil {
+			return err
+		}
 		base := first[0]
 		noise, noisy := differ(base, first[1], nil)
 		// The game reports new values a little after it reads them.
@@ -288,7 +295,10 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 			if err := try(n, values); err != nil {
 				return err
 			}
-			pictures := read(n + 1)
+			pictures, err := read(n + 1)
+			if err != nil {
+				return err
+			}
 			// A value may leave a trace in the game, such as a movement that
 			// ended. The pictures after it cannot be trusted.
 			_, trace := differ(base, pictures[n], noise)
@@ -317,7 +327,11 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 			if err := take(0); err != nil {
 				return err
 			}
-			record(later[i], read(1)[0], "replay")
+			pictures, err := read(1)
+			if err != nil {
+				return err
+			}
+			record(later[i], pictures[0], "replay")
 		}
 		return nil
 	}
