@@ -111,3 +111,7 @@ go vet ./... && go vet -tags ebitenginevmguest . && go test ./...
 To try a change in a game before you publish it, run `go work init . ../feel` in the game's folder. Delete `go.work` afterwards, and keep it out of git.
 
 Keep every game's names out of this repository. Whatever only one game needs belongs in that game.
+
+## License
+
+[MIT](LICENSE)
