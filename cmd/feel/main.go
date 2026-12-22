@@ -59,6 +59,10 @@ func main() {
 }
 
 func runLab(pkg, valuesFile, clipsFile, addr string, hidden bool) error {
+	// Ebitengine cannot start without a screen, not even with a hidden window.
+	if ebiten.Monitor() == nil {
+		return errors.New("no screen is on: wake or connect one, then start the lab again")
+	}
 	l := &lab{pkg: pkg, cmds: make(chan func(), 64), spawned: make(chan started, 1), speed: 1, mute: hidden}
 	var endGames context.CancelFunc
 	l.ctx, endGames = context.WithCancel(context.Background())
