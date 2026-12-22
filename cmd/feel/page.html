@@ -9,12 +9,17 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:760px;margin:0 auto;padding:0 16px 96px}
+/* A wide window has room for the changes and the history beside the knobs. */
+@media(min-width:1080px){main{max-width:1180px}#cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:20px;align-items:start}
+  aside{position:sticky;top:var(--top);max-height:calc(100vh - var(--top));overflow:auto;padding-bottom:16px}}
 header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 0;margin-bottom:10px;display:grid;gap:6px;font-size:13px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .grow{flex:1;min-width:0}
+.end{display:flex;gap:6px;margin-left:auto}
 button,input,textarea,select{font:inherit;color:inherit}
 button,select,.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:34px;cursor:pointer;max-width:100%}
 header button{min-height:30px;padding:3px 9px}
+#undo,#redo{font-size:18px;line-height:20px;width:34px}
 button:hover,.btn:hover{border-color:var(--dim)}
 .btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 button[aria-pressed=true]{background:var(--hotbg);border-color:var(--hot);color:var(--hot);font-weight:600}
@@ -26,8 +31,13 @@ button:disabled{opacity:.45;cursor:default}
 .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
 .seg button[aria-pressed=true]{position:relative}
 input[type=range]{width:100%;accent-color:var(--hot);height:22px;margin:0;display:block}
-input[type=text]{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:34px}
-h2{font-size:14px;margin:18px 0 2px}
+input.words{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:34px}
+h2{font-size:14px;margin:18px 0 6px}
+summary{cursor:pointer;color:var(--dim);margin:10px 0 6px;width:max-content}
+.primary{background:var(--hot);border-color:var(--hot);color:var(--bg);font-weight:600}
+/* A version that somebody else made and that was not shown yet. */
+.seg button.new::after{content:'';display:inline-block;width:6px;height:6px;margin-left:5px;vertical-align:top;border-radius:50%;background:var(--hot)}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 h3{grid-column:1/-1;font-size:12px;margin:8px 0 0;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line)}
 /* One shared set of columns, so that short sections can sit side by side. */
 .grid{display:grid;grid-template-columns:repeat(var(--cols,6),minmax(0,1fr));column-gap:6px}
@@ -46,6 +56,8 @@ h3{grid-column:1/-1;font-size:12px;margin:8px 0 0;color:var(--dim);font-weight:6
 .undo{visibility:hidden;position:absolute;top:-8px;right:-4px;width:24px;min-height:24px;padding:0;font-size:14px;line-height:1;background:var(--panel);border:1px solid var(--hot);color:var(--hot);border-radius:50%}
 .face .undo{top:12px;right:5px}
 .changed .undo{visibility:visible}
+/* The version on screen does not hold this value, so there is nothing to take out. */
+.knob.kept .undo{visibility:hidden}
 .value{display:flex;align-items:center;justify-content:center;gap:2px;width:100%;font-size:12px;color:var(--dim)}
 .value input{width:7ch;min-width:0;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:2px 3px;text-align:center;font-size:13px;appearance:textfield}
 .value input::-webkit-inner-spin-button{appearance:none}
@@ -56,8 +68,9 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}
 input[type=color]::-webkit-color-swatch{border:1px solid var(--line);border-radius:5px}
 input[type=color]::-moz-color-swatch{border:1px solid var(--line);border-radius:5px}
 .color .value{gap:4px;font-size:11px}
-.color .value span{width:50px;text-align:center}
-.color .value input{width:44px;font-size:12px}
+.color .value input{width:42px;font-size:12px}
+.color .value input.hex{width:56px;font-size:11px}
+.knob[data-by]::after{content:attr(data-by);position:absolute;top:-7px;left:6px;max-width:70%;overflow:hidden;white-space:nowrap;background:var(--panel);padding:0 3px;font-size:10px;line-height:12px;color:var(--dim)}
 .solid{font-size:10px;fill:var(--dim)}
 .curve{grid-column:span 2;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto;column-gap:8px;padding:3px}
 .curve svg{touch-action:none;background:var(--bg);border-radius:6px}
@@ -72,53 +85,75 @@ input[type=color]::-moz-color-swatch{border:1px solid var(--line);border-radius:
 .marks{position:relative;height:13px;margin:0 8px;font-size:11px;line-height:13px;color:var(--dim)}
 .marks span{position:absolute;white-space:nowrap;transform:translateX(-4px)}
 .marks span.late{transform:translateX(calc(4px - 100%))}
-textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px/1.5 ui-monospace,monospace;min-height:160px;resize:vertical}
+pre{margin:0;max-height:240px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;font:11px/1.5 ui-monospace,monospace}
+.step{position:relative;padding:3px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:17px}
+.step button{position:absolute;right:0;top:0;visibility:hidden}
+.step:hover button,.step:focus-within button{visibility:visible}
+.note{margin-top:6px}.note.done{color:var(--dim)}.note p{margin:2px 0 0 56px;font-size:12px;color:var(--dim)}
 [hidden]{display:none!important}
 </style>
 <main>
 <header>
-  <div class="row"><button id="live">Play the game</button><span id="clips" class="row"></span><span id="sizes" class="seg"></span></div>
+  <div class="row"><button id="live">Play the game</button><span id="clips" class="row"></span><span class="end"><select id="sizes" aria-label="Screen"></select></span></div>
   <div class="row" id="moments"></div>
   <div class="row" id="transport" style="align-items:flex-end;gap:6px">
-    <button id="play" style="width:64px">Pause</button>
-    <button id="back" aria-label="Back one tick">‹</button><button id="fwd" aria-label="Forward one tick">›</button>
+    <button id="play" style="width:64px" title="Play or pause (Space)">Pause</button>
+    <button id="back" aria-label="Back one tick" title="Back one tick (Left arrow)">‹</button><button id="fwd" aria-label="Forward one tick" title="Forward one tick (Right arrow)">›</button>
     <div class="grow" style="min-width:100px"><div class="marks" id="marks"></div><input type="range" id="time" min="0" max="100" value="0" aria-label="Position in the clip"></div>
     <span id="clock" class="dim" style="width:86px;text-align:right;line-height:30px"></span>
-  </div>
-  <div class="row">
     <span id="speeds" class="seg"></span>
-    <span class="grow"></span>
-    <span class="seg"><button id="a">Before</button><button id="b">Now</button></span>
   </div>
+  <div class="row" id="verrow">
+    <span id="versions" class="seg"></span>
+    <button id="take" class="primary" title="Put its changes into your values (Enter)">Take</button><button id="drop" title="Remove this version">Drop</button>
+    <span class="end"><button id="undo" aria-label="Undo" title="Take back your last step (Cmd or Ctrl+Z)">↶</button><button id="redo" aria-label="Redo" title="Do it again (Shift+Cmd or Ctrl+Z)">↷</button><button id="hide" title="Compare without knowing which is which">Hide names</button></span>
+  </div>
+  <div class="row" id="about"><span class="dim clamp grow" id="why"></span><button id="keep">Keep this one</button><button id="reveal">Show names</button></div>
 </header>
 <div class="toasts">
+  <div id="news" role="status" hidden></div>
   <div id="msg" class="msg" role="status" hidden></div>
   <div id="slow" role="status" hidden>This computer is busy, so some pictures come late. That stutter is not part of the game.</div>
 </div>
-<div id="cliptools">
-  <div class="row">
-    <input type="text" id="name" aria-label="Clip name">
-    <button data-op="start" data-n="-6" title="Start 0.1 s earlier">Start −</button><button data-op="start" data-n="6" title="Start 0.1 s later">Start +</button>
-    <button data-op="end" data-n="-6" title="End 0.1 s earlier">End −</button><button data-op="end" data-n="6" title="End 0.1 s later">End +</button>
-    <a class="btn" href="/api/strip.png" target="_blank" rel="noopener" title="Pictures of this clip side by side, in a new tab">Film strip</a>
-    <button id="delete">Delete clip</button>
+<div id="cols">
+<div id="body">
+  <p class="dim" id="hint">Click anything in the game window to see its values here.</p>
+  <div id="at">
+    <div class="row" style="margin-bottom:6px"><h2 id="attitle" style="margin:0"></h2><span class="dim grow" id="atmsg"></span><button class="small" id="unpoint" aria-label="Clear the spot" title="Clear the spot">×</button></div>
+    <div class="grid" id="atgrid"></div>
   </div>
+  <div id="notebox" style="margin-top:10px">
+    <div class="row"><input type="text" class="words" id="note" placeholder="Tell a coworker or an agent what to change here" aria-label="Tell a coworker or an agent what to change here"><button id="addnote">Add note</button></div>
+    <div id="notes"></div>
+  </div>
+  <div class="row" style="margin-top:12px"><input type="text" class="words" id="find" placeholder="Find a value" aria-label="Find a value"><label class="row"><input type="checkbox" id="all"> Show values this clip does not use</label></div>
+  <div id="knobs"></div>
+  <details id="cliptools">
+    <summary>Edit clip</summary>
+    <div class="row">
+      <input type="text" class="words" id="name" aria-label="Clip name">
+      <span class="row">Start <span class="seg"><button data-op="start" data-n="-6" aria-label="Start 0.1 s earlier" title="Start 0.1 s earlier">−</button><button data-op="start" data-n="6" aria-label="Start 0.1 s later" title="Start 0.1 s later">+</button></span></span>
+      <span class="row">End <span class="seg"><button data-op="end" data-n="-6" aria-label="End 0.1 s earlier" title="End 0.1 s earlier">−</button><button data-op="end" data-n="6" aria-label="End 0.1 s later" title="End 0.1 s later">+</button></span></span>
+      <a class="btn" href="/api/strip.png" target="_blank" rel="noopener" title="Pictures of this clip side by side, in a new tab">Film strip</a>
+      <button id="delete">Delete clip</button>
+    </div>
+  </details>
 </div>
-<div class="row" style="margin-top:12px"><input type="text" id="find" placeholder="Find a value" aria-label="Find a value"><label class="row"><input type="checkbox" id="all"> Show values this clip does not use</label></div>
-<div id="knobs"></div>
-<div id="notebox">
-  <h2>Notes</h2>
-  <div class="row"><input type="text" id="note" placeholder="What no control here can fix, at this moment" aria-label="Note"><button id="addnote">Add note</button></div>
-  <div id="notes"></div>
+<aside id="side">
+  <h2 id="count">Your changes</h2>
+  <div class="row"><button id="copy">Copy changes</button><button id="undoall">Undo all</button></div>
+  <p class="dim" id="saved" style="margin:6px 0 0;font-size:12px"></p>
+  <details><summary>As JSON</summary><pre id="out"></pre></details>
+  <h2>History</h2>
+  <div id="history"></div>
+  <div class="row" style="margin-top:12px"><button id="rebuild">Rebuild after a code change</button></div>
+</aside>
 </div>
-<h2>Share</h2>
-<p class="dim" id="saved" style="margin:0 0 8px"></p>
-<div class="row" style="margin-bottom:8px"><button id="copy">Copy changes</button><button id="undoall">Undo all changes</button><button id="rebuild">Rebuild after a code change</button></div>
-<textarea id="out" readonly aria-label="Changes to share"></textarea>
 </main>
 <script>
 const $=s=>document.querySelector(s), el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
 let st=null, rows={}, scrubbing=false, busy=null, edited={}, waits={}, asking=false, clipShown='', drawnMarks='', error='';
+let cancel=null, glowing='', spot='', hidden=null, kept=null;
 // Commands go one after another, so that a drag cannot arrive out of order. "now" keeps the server from holding each one.
 // While a drag waits its turn, its next step takes its place, so that the game never falls behind the hand.
 let queue=Promise.resolve(),last={};
@@ -129,12 +164,19 @@ const send=(op,x={})=>{
   return mine.sent=queue=queue.then(async()=>{
     if(last===mine)last={};
     let ok=false;
-    try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'page'},body:JSON.stringify({op,now:true,...mine.x})});ok=r.ok;error=ok?'':await r.text()}catch{}
+    try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'page'},body:JSON.stringify({op,now:true,...mine.x})});if(r.ok)ok=await r.json();error=ok?'':await r.text()}catch{}
     poll();return ok})};
 const fmt=v=>String(Math.round(v*1000)/1000), same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const words=s=>{s=s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[._-]+/g,' ').toLowerCase();return s[0].toUpperCase()+s.slice(1)};
 const hex=v=>'#'+v.slice(0,3).map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');
 const sync=(box,n,make)=>{while(box.children.length>n)box.lastChild.remove();while(box.children.length<n)box.append(make(box.children.length));return[...box.children]};
+// put sets only what differs, so that a quiet lab leaves the page alone.
+const put=(e,p)=>{for(const i in p)if(e[i]!==p[i])e[i]=p[i]};
+// list keeps the element of an item while the item stays, so that focus and the pointer stay on it.
+const list=(box,items,id,make,fill)=>{const old=box.kids||new Map();box.kids=new Map(items.map(x=>[id(x),old.get(id(x))||make()]));
+  for(const e of old.values())if(![...box.kids.values()].includes(e))e.remove();
+  items.forEach((x,i)=>{const e=box.kids.get(id(x));fill(e,x);if(box.children[i]!==e)box.insertBefore(e,box.children[i]||null)})};
+const uid=()=>Math.random().toString(36).slice(2);
 
 const presets={Even:[0,0,1,1],'Soft both ends':[.37,0,.63,1],'Fast then settle':[.25,1,.5,1],'Past and back':[.34,1.56,.64,1],'Slow start':[.5,0,.75,0]};
 const mk=(t,a={},...c)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const i in a)e.setAttribute(i,a[i]);e.append(...c);return e};
@@ -151,10 +193,11 @@ function curveEditor(k,set){
   const draw=(v,before)=>{cur=v;line.setAttribute('d',d(v));if(before)was.setAttribute('d',d(before));h.forEach((c,i)=>{c.setAttribute('cx',X(v[i*2]));c.setAttribute('cy',Y(v[i*2+1]))});
     [[l1,0,0],[l2,1,1]].forEach(([l,i,o])=>{l.setAttribute('x1',X(o));l.setAttribute('y1',Y(o));l.setAttribute('x2',X(v[i*2]));l.setAttribute('y2',Y(v[i*2+1]))});
     const name=Object.keys(presets).find(n=>same(presets[n],v))||'';if(pick.value!==name)pick.value=name};
-  h.forEach((c,i)=>{c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);busy=k.key};
+  let turn;
+  h.forEach((c,i)=>{c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);busy=k.key;turn=uid();const from=cur;cancel=()=>{busy=cancel=null;c.releasePointerCapture(e.pointerId);draw(from);set(from,turn)}};
     c.onpointermove=e=>{if(busy!==k.key||!c.hasPointerCapture(e.pointerId))return;const r=svg.getBoundingClientRect(),v=[...cur];
-      v[i*2]=Math.round(Math.min(1,Math.max(0,(e.clientX-r.left-P)/(S-2*P)))*100)/100;v[i*2+1]=Math.round(Math.min(hi,Math.max(lo,lo+(1-(e.clientY-r.top)/S)*(hi-lo)))*100)/100;draw(v);set(v)};
-    c.onpointerup=c.onpointercancel=()=>busy=null});
+      v[i*2]=Math.round(Math.min(1,Math.max(0,(e.clientX-r.left-P)/(S-2*P)))*100)/100;v[i*2+1]=Math.round(Math.min(hi,Math.max(lo,lo+(1-(e.clientY-r.top)/S)*(hi-lo)))*100)/100;draw(v);set(v,turn)};
+    c.onpointerup=c.onpointercancel=()=>busy=cancel=null});
   return{svg,pick,draw};
 }
 // range picks knob ends around the default when the game sets no limits.
@@ -174,76 +217,101 @@ function dial(key,label,g,unit,set,undo,face){
   knob.setAttribute('role','slider');knob.setAttribute('aria-label',label);
   const num=el('input',{type:'number',step:'any',ariaLabel:label,...(g.limits?{min:g.min,max:g.max}:{})});
   const part=v=>Math.min(1,Math.max(0,(v-g.min)/(g.max-g.min)));
-  let value=0;
+  let value=0,id;
   const show=(v,before)=>{value=v;
     arc.setAttribute('stroke-dasharray',`${part(v)*270} 360`);if(!face)turn(tip,135+part(v)*270);
     if(before!==undefined)turn(mark,135+part(before)*270);
     knob.setAttribute('aria-valuemin',Math.min(g.min,v));knob.setAttribute('aria-valuemax',Math.max(g.max,v));knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',fmt(v)+(unit?' '+unit:''));
-    if(document.activeElement!==num&&num.value!==fmt(v))num.value=fmt(v)};
+    if(!num.dirty&&num.value!==fmt(v))num.value=fmt(v)};
   // A number typed beyond the ends stays reachable until it is turned back.
-  const move=(to,from)=>{const v=+Math.min(Math.max(g.max,from),Math.max(Math.min(g.min,from),to)).toFixed(6);if(v!==value){show(v);set(v)}};
+  const move=(to,from)=>{const v=+Math.min(Math.max(g.max,from),Math.max(Math.min(g.min,from),to)).toFixed(6);if(v!==value){show(v);set(v,id)}};
   let at=null,raw=0,from=0,turning=false;
-  knob.onpointerdown=e=>{if(e.button)return;e.preventDefault();knob.focus({preventScroll:true});knob.setPointerCapture(e.pointerId);at=[e.clientX,e.clientY];raw=from=value;turning=false};
+  knob.onpointerdown=e=>{if(e.button)return;e.preventDefault();knob.focus({preventScroll:true});knob.setPointerCapture(e.pointerId);at=[e.clientX,e.clientY];raw=from=value;turning=false;id=uid()};
   knob.onpointermove=e=>{if(!at)return;const d=e.clientX-at[0]-e.clientY+at[1];
     // A few pixels of slack, so that a double-click does not turn the knob.
     if(!turning&&Math.abs(d)<3)return;turning=true;busy=key;at=[e.clientX,e.clientY];
+    cancel=()=>{at=null;busy=cancel=null;move(from,from)};
     const step=e.shiftKey?g.step/10:g.step;
     raw=Math.min(Math.max(g.max,from),Math.max(Math.min(g.min,from),raw+d*(g.max-g.min)/200*(e.shiftKey?.1:1)));
     move(Math.round(raw/step)*step,from)};
-  knob.onpointerup=knob.onpointercancel=knob.onlostpointercapture=()=>{if(at&&turning)busy=null;at=null};
+  knob.onpointerup=knob.onpointercancel=knob.onlostpointercapture=()=>{if(at&&turning)busy=cancel=null;at=null};
   knob.ondblclick=undo;
   knob.onkeydown=e=>{const one=e.shiftKey?g.step/10:g.step,by={ArrowUp:one,ArrowRight:one,ArrowDown:-one,ArrowLeft:-one,PageUp:one*10,PageDown:-one*10}[e.key];
     if(by===undefined&&e.key!=='Home'&&e.key!=='End')return;
-    e.preventDefault();e.stopPropagation();move(by===undefined?g[e.key==='Home'?'min':'max']:value+by,value)};
-  num.onchange=()=>{if(num.value!==''){set(+num.value);show(+num.value)}};
+    e.preventDefault();e.stopPropagation();id='';move(by===undefined?g[e.key==='Home'?'min':'max']:value+by,value)};
+  num.oninput=()=>num.dirty=true;
+  // The lab may make something else of a typed number, so the field follows it again.
+  num.onchange=()=>{num.dirty=false;if(num.value!==''){set(+num.value);show(+num.value)}};
+  num.onblur=()=>{num.dirty=false;show(value)};
   return{knob,num,show,get value(){return value}};
 }
 function row(k){
-  const label=words(k.key.slice(k.key.indexOf('.')+1)),set=v=>{waits[k.key]=(waits[k.key]||0)+1;send('set',{key:k.key,value:v}).then(()=>{waits[k.key]--;edited[k.key]=Date.now()})};
+  // The glow would hide the very change that the hand is making.
+  const label=words(k.key.slice(k.key.indexOf('.')+1)),set=(v,turn)=>{glow('');waits[k.key]=(waits[k.key]||0)+1;send('set',{key:k.key,value:v,turn}).then(()=>{waits[k.key]--;edited[k.key]=Date.now()})};
   const revert=()=>{if(!card.classList.contains('changed'))return;send('undo',{key:k.key}).then(()=>edited[k.key]=0)};
   const name=el('b',{className:'name',textContent:label,title:k.key+'\n'+k.where}),was=el('span',{className:'was'});
-  const undo=el('button',{className:'undo',textContent:'↺',ariaLabel:'Undo '+label,title:'Undo',onclick:revert}),card=el('div',{className:'knob'});
+  const undo=el('button',{className:'undo',textContent:'↺',ariaLabel:'Undo '+label,onclick:revert}),card=el('div',{className:'knob'});
   let show;
   if(k.kind==='curve'){const c=curveEditor(k,set);card.classList.add('curve');card.append(c.svg,el('div',{className:'about'},name,c.pick,undo));show=c.draw}
   else if(k.kind==='color'){
-    const c=el('input',{type:'color',ariaLabel:label,title:label}),code=el('span');
-    const go=a=>{const n=parseInt(c.value.slice(1),16);code.textContent=c.value;set([n>>16,n>>8&255,n&255,a])};
-    const a=dial(k.key,label+', how solid',{min:0,max:255,step:1,limits:true},'',v=>go(Math.round(v)),revert,'Solid');
-    c.oninput=()=>{busy=k.key;go(a.value)};c.onchange=c.onblur=()=>busy=null;
+    const c=el('input',{type:'color',ariaLabel:label,title:label}),code=el('input',{type:'text',className:'hex',ariaLabel:label+', color code',spellcheck:false});
+    let turn;
+    const go=(h,a,t)=>{const n=parseInt(h.slice(1),16);set([n>>16,n>>8&255,n&255,a],t)};
+    const a=dial(k.key,label+', how solid',{min:0,max:255,step:1,limits:true},'',(v,t)=>go(c.value,Math.round(v),t),revert,'Solid');
+    c.onclick=()=>turn=uid();
+    c.oninput=()=>{busy=k.key;code.value=c.value;go(c.value,a.value,turn)};c.onchange=c.onblur=()=>busy=null;
+    code.oninput=()=>code.dirty=true;
+    code.onchange=()=>{code.dirty=false;const m=/^#?([0-9a-f]{6})$/i.exec(code.value.trim());if(!m){code.value=c.value;return}c.value=code.value='#'+m[1].toLowerCase();go(c.value,a.value)};
+    code.onblur=()=>{code.dirty=false;code.value=c.value};
     card.classList.add('color');
     card.append(name,el('div',{className:'face'},c,a.knob),el('div',{className:'value'},code,a.num),undo);
-    show=(v,before)=>{c.value=hex(v);code.textContent=c.value;a.show(v[3],before[3])};
+    show=(v,before)=>{c.value=hex(v);if(!code.dirty)put(code,{value:c.value});a.show(v[3],before[3])};
   }else{
-    const d=dial(k.key,label,{...range(k),limits:k.limits},k.unit||'',v=>set([v]),revert);
+    const d=dial(k.key,label,{...range(k),limits:k.limits},k.unit||'',(v,t)=>set([v],t),revert);
     card.append(name,el('div',{className:'face'},was,d.knob,undo),el('div',{className:'value'},d.num,...(k.unit?[el('span',{textContent:k.unit})]:[])));
     show=(v,before)=>d.show(v[0],before[0]);
   }
-  return{card,was,show};
+  const lit=()=>{if(card.parentNode===$('#atgrid'))glow(k.key)};
+  card.onpointerenter=card.onfocusin=lit;card.onpointerleave=card.onfocusout=()=>glow('');
+  return{card,was,show,name,label,undo};
 }
+function glow(key){if(key!==glowing){glowing=key;send('glow',{key})}}
 // Values used only in part of a clip belong to what happens in it, so they come
 // first. The rest is on screen all the time.
 const isMoment=k=>st.cur>=0&&k.part>0&&k.part<.9;
 let layout='';
-function build(){
+// build lays out the cards. A poll must not move a card that the hand is on, or
+// under the pointer, so it waits. What the person asks for happens at once.
+function build(asked){
+  if(busy||(!asked&&$('.knob:hover')))return;
+  const p=st.point,at=p?p.values.map(v=>st.knobs.find(k=>k.key===v.key)).filter(Boolean):[];
+  put($('#at'),{hidden:!p});put($('#hint'),{hidden:!!p||st.cur<0||!st.linked});
+  if(p){put($('#attitle'),{textContent:'At this spot'+(p.element?': '+(p.element.label||p.element.id):'')});put($('#atmsg'),{textContent:p.message||(p.done?'':'Still looking…')})}
+  const where=p?[p.x,p.y,p.tick].join():'';
+  if(where!==spot){spot=where;glowing='';if(p)scrollTo(0,0)}
+  const rest=st.knobs.filter(k=>!at.includes(k));
   const groups=[['Changes in this clip',k=>isMoment(k)],['On screen all the time',k=>!isMoment(k)&&(k.part>0||st.cur<0)],['Not used in this clip',k=>!isMoment(k)&&!(k.part>0||st.cur<0)]];
   const find=$('#find').value.toLowerCase(),plan=[];
   for(const[title,has]of groups){
-    const ks=st.knobs.filter(k=>has(k)&&(!find||(k.key+' '+words(k.key)).toLowerCase().includes(find))&&($('#all').checked||title!=='Not used in this clip'||find||!same(k.value,k.before)));
+    const ks=rest.filter(k=>has(k)&&(!find||(k.key+' '+words(k.key)).toLowerCase().includes(find))&&($('#all').checked||title!=='Not used in this clip'||find||!same(k.value,k.before)));
     // Sections that only hold colors are long, so they come last.
     const section=k=>k.key.split('.')[0],late=k=>ks.every(o=>section(o)!==section(k)||o.kind==='color');
     if(ks.length){const rank=new Map(ks.map(k=>[k,(late(k)?'1':'0')+k.key]));plan.push([title,ks.sort((a,b)=>rank.get(a)<rank.get(b)?-1:1)])}
   }
-  const now=JSON.stringify([clipShown,plan.map(([t,ks])=>[t,ks.map(k=>k.key)])]);
-  if(now===layout||busy)return;
+  const now=JSON.stringify([clipShown,at.map(k=>k.key),plan.map(([t,ks])=>[t,ks.map(k=>k.key)])]);
+  if(now===layout)return;
   layout=now;
-  const box=$('#knobs'),keep=document.activeElement;box.textContent='';
-  if(!plan.length)box.append(el('p',{className:'dim',textContent:st.linked?(st.knobs.length?'No value matches.':'Waiting for the game to use a value…'):'This game does not use the feel package, so there is nothing to tune yet.'}));
+  const box=$('#knobs'),keep=document.activeElement,card=k=>rows[k.key]||=row(k);
+  box.textContent='';
+  // A spot card has no section heading above it, so its name says the section.
+  $('#atgrid').replaceChildren(...at.map(k=>{const r=card(k);put(r.name,{textContent:words(k.key)});return r.card}));
+  if(!plan.length&&!at.length)box.append(el('p',{className:'dim',textContent:st.linked?(st.knobs.length?'No value matches.':'Waiting for the game to use a value…'):'This game does not use the feel package, so there is nothing to tune yet.'}));
   for(const[title,ks]of plan){
     const grid=el('div',{className:'grid'});box.append(el('h2',{textContent:title}),grid);let section='',sec,n=0;
     for(const k of ks){const s=k.key.split('.')[0];if(s!==section){section=s;n=0;sec=el('div',{className:'sec'},el('h3',{textContent:words(s)}));grid.append(sec)}
-      sec.append((rows[k.key]||=row(k)).card);sec.style.setProperty('--n',n+=k.kind==='curve'?2:1)}
+      const r=card(k);put(r.name,{textContent:r.label});sec.append(r.card);sec.style.setProperty('--n',n+=k.kind==='curve'?2:1)}
   }
-  if(box.contains(keep))keep.focus({preventScroll:true});
+  if($('#body').contains(keep))keep.focus({preventScroll:true});
 }
 async function poll(){
   if(asking)return;asking=true;
@@ -256,17 +324,97 @@ function stutters(p){
   paces.push({...p,at:Date.now()});paces=paces.filter(x=>Date.now()-x.at<4000);
   return p.late-paces[0].late>5;
 }
+// Versions that somebody else made, until the person was told and has seen them.
+const known=new Set(),fresh=new Set();
+let offers=[],offering=0,hiding=0;
+function offered(s){
+  for(const v of s.versions)if(!known.has(v.id)){known.add(v.id);if(v.by!=='person'){fresh.add(v.id);offers.push(v.by)}}
+  for(const id of known)if(!s.versions.some(v=>v.id===id)){known.delete(id);fresh.delete(id)}
+  fresh.delete(s.showing);
+  if(!offers.length||offering||hidden)return;
+  // Versions often come one after another, so one message counts them.
+  offering=setTimeout(()=>{const n={};for(const by of offers)n[by]=(n[by]||0)+1;offers=[];offering=0;
+    $('#news').textContent=Object.entries(n).map(([by,n])=>`${by} offers ${n} version${n>1?'s':''}`).join(', ');$('#news').hidden=false;
+    clearTimeout(hiding);hiding=setTimeout(()=>$('#news').hidden=true,6000)},2000);
+}
+const show=id=>id==='before'?send('before',{on:true}):send('show',{text:id});
+const called=v=>v.name==='Version '+v.id?v.name:v.id+' '+v.name;
+const who=by=>by==='person'?'you':by;
+// said writes a value as a person would read it.
+function said(key,v){
+  const kind=st.knobs.find(k=>k.key===key)?.kind;
+  if(kind==='color')return hex(v)+(v[3]<255?` ${Math.round(v[3]/2.55)}% solid`:'');
+  return v.length>1?'curve':fmt(v[0]);
+}
+const changed=d=>words(d.key)+(d.to==null?' as yours':d.from==null?' → '+said(d.key,d.to):d.to.length>1&&said(d.key,d.to)==='curve'?', new curve':` ${said(d.key,d.from)} → ${said(d.key,d.to)}`);
+function step(e){
+  const c=e.changes,v=e.version,many=c.length===1?changed(c[0]):c.length?c.length+' values':'no changes',on=v?v+': ':'';
+  return{try:'New version '+v,take:`Took ${v}: ${many}`,drop:'Dropped '+v,set:on+many,undo:on+many,undoAll:on+'Undid all: '+many,restore:'Went back: '+many,
+    back:'Took back: '+(c.length?many:'version '+v),forward:'Did again: '+(c.length?many:'version '+v)}[e.do]||e.do;
+}
+const age=at=>{const s=(Date.now()-Date.parse(at))/1000;return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':Math.floor(s/3600)+' h ago'};
+function versions(s){
+  if(hidden&&!hidden.ids.every(id=>id==='yours'||s.versions.some(v=>v.id===id)))hidden=null;
+  if(kept&&s.showing!==kept.id)kept=null;
+  offered(s);
+  const items=hidden?hidden.ids.map((id,i)=>({key:'n'+i,id,text:String(i+1),title:`Show number ${i+1} (key ${i+1})`,on:hidden.ready&&s.showing===id})):[
+    {key:'before',id:'before',text:'Last commit',title:'Show the values of the last commit (0)'},
+    {key:'yours',id:'yours',text:'Yours',title:'Show your values (1)'},
+    ...s.versions.map(v=>({key:'v'+v.id,id:v.id,text:called(v),title:`Show version ${v.id} (key ${v.id}). Double-click to rename.`,version:v,isNew:fresh.has(v.id)})),
+    {key:'+',id:'+',text:'+',title:s.showBefore?'Show yours or a version first':'New version from what you see',off:s.showBefore}];
+  list($('#versions'),items,x=>x.key,()=>{const b=el('button',{onclick:async()=>{const x=b.item;
+      if(x.id!=='+')return show(x.id);
+      const made=await send('try');if(made)show(made.version)},
+    ondblclick:()=>{const v=b.item.version,text=v&&prompt('Name of version '+v.id,v.name);if(text)send('name',{version:v.id,text})}});return b},
+    (b,x)=>{b.item=x;put(b,{textContent:x.text,title:x.title,ariaPressed:x.id==='+'?null:String(x.on??s.showing===x.id),ariaLabel:x.id==='+'?x.title:null,disabled:!!x.off});b.classList.toggle('new',!!x.isNew)});
+  const v=!hidden&&s.versions.find(v=>v.id===s.showing);
+  put($('#verrow'),{hidden:!s.linked});put($('#take'),{hidden:!v});put($('#drop'),{hidden:!v});
+  put($('#undo'),{hidden:!!hidden});put($('#redo'),{hidden:!!hidden});put($('#hide'),{hidden:!!hidden||!s.versions.length});
+  put($('#keep'),{hidden:!hidden,disabled:!(hidden?.ready&&hidden.ids.includes(s.showing))});put($('#reveal'),{hidden:!hidden});
+  let why='';
+  if(hidden)why='Watch each one, then keep the one you like best.';
+  else{
+    if(kept)why=`You kept number ${kept.n}: ${v?called(v):'yours'}. `;
+    if(v){const c=v.changes;why+=['by '+who(v.by),v.why,c.length?c.slice(0,3).map(changed).join(', ')+(c.length>3?`, ${c.length-3} more`:''):'No changes yet. Turn a knob.'].filter(Boolean).join(' · ')}
+  }
+  put($('#why'),{textContent:why,title:why});put($('#about'),{hidden:!why});
+  put($('#cols'),{hidden:!!hidden});
+}
+function notes(s){
+  const notes=s.notes||[],key=JSON.stringify([s.cur,notes]);
+  if($('#notes').dataset.key===key||$('.knob:hover')||busy)return;
+  $('#notes').dataset.key=key;
+  $('#notes').replaceChildren(...notes.map((n,i)=>el('div',{className:n.done?'note done':'note'},
+    el('div',{className:'row'},
+      el('button',{className:'small',textContent:`${n.at_seconds} s`,title:'Go to this moment',onclick:()=>send('seek',{n:Math.round(n.at_seconds*st.tps)})}),
+      el('span',{className:'grow',textContent:(n.done?'✓ ':'')+n.text+(n.by&&n.by!=='person'?' · '+n.by:'')}),
+      el('button',{className:'small',textContent:'Remove',onclick:()=>send('unnote',{n:i})})),
+    ...(n.reply?[el('p',{textContent:`${who(n.reply_by)}: ${n.reply}`})]:[]))));
+}
+function side(s){
+  const n=s.share.changes.length,v=s.versions.find(v=>v.id===s.showing);
+  put($('#count'),{textContent:n?`Your changes: ${n}`:'Your changes'});
+  put($('#undoall'),{disabled:!n||!!v,title:v?'Show Yours first':'Back to the last commit'});
+  put($('#saved'),{textContent:`Saved to ${s.file} as you make them.`});
+  put($('#out'),{textContent:JSON.stringify(s.share,null,2)});
+  const steps=[...s.history.slice(-30).reverse(),{n:0}];
+  list($('#history'),steps,e=>e.n,()=>{const line=el('div',{className:'step',tabIndex:0},el('div',{className:'clamp'},el('span'),el('span',{className:'dim'})));
+      line.append(el('button',{className:'small',textContent:'Go back to here',onclick:()=>send('restore',{n:line.n})}));return line},
+    (line,e)=>{line.n=e.n;const[what,by]=line.firstChild.children;
+      put(what,{textContent:e.n?step(e):'When the lab started'});put(by,{textContent:e.n?` · ${e.by==='person'?'':e.by+' · '}${age(e.at)}`:''})});
+}
 function render(){
   const s=st,live=s.cur<0,sec=n=>(n/s.tps).toFixed(2),shown=s.cur+(s.clips[s.cur]||'');
   if(shown!==clipShown){clipShown=shown;$('#name').value=s.clips[s.cur]||''}
   if(Object.keys(rows).length&&!s.knobs.length){rows={};layout=''}
   const text=error||s.message||(s.missing?`This clip presses "${s.missing}", which is not on this screen. It was recorded on ${s.recorded}.`:'');
-  $('#msg').hidden=!text;$('#msg').textContent=text;
-  $('#slow').hidden=!stutters(s.pace);
-  $('#live').setAttribute('aria-pressed',live);
-  sync($('#clips'),s.clips.length,i=>el('button',{onclick:()=>send('open',{n:i})})).forEach((b,i)=>{b.textContent=s.clips[i];b.setAttribute('aria-pressed',i===s.cur)});
-  sync($('#sizes'),s.sizes.length,i=>el('button',{onclick:()=>send('size',{n:i})})).forEach((b,i)=>{b.textContent=s.sizes[i].name;b.setAttribute('aria-pressed',i===s.size)});
-  $('#moments').hidden=!live;$('#transport').hidden=$('#cliptools').hidden=$('#notebox').hidden=live;
+  put($('#msg'),{hidden:!text,textContent:text});
+  put($('#slow'),{hidden:!stutters(s.pace)});
+  put($('#live'),{ariaPressed:String(live)});
+  sync($('#clips'),s.clips.length,i=>el('button',{onclick:()=>send('open',{n:i})})).forEach((b,i)=>put(b,{textContent:s.clips[i],ariaPressed:String(i===s.cur)}));
+  sync($('#sizes'),s.sizes.length,i=>el('option',{value:i})).forEach((o,i)=>put(o,{textContent:s.sizes[i].name}));
+  put($('#sizes'),{value:String(s.size)});
+  put($('#moments'),{hidden:!live});for(const i of['#transport','#cliptools','#notebox'])put($(i),{hidden:live});
   if(live){
     const m=s.moments||[],key=JSON.stringify([s.ready,m]);
     if($('#moments').dataset.key!==key){$('#moments').dataset.key=key;
@@ -274,42 +422,83 @@ function render(){
         ...m.map((x,i)=>el('button',{textContent:x.name,onclick:()=>send('moment',{n:i})})),
         ...(s.ready?[2,4,8].map(n=>el('button',{className:'small',textContent:`Last ${n} s`,onclick:()=>send('keep',{n})})):[]))}
   }else{
-    $('#play').textContent=s.run?'Pause':'Play';
-    $('#time').max=s.len;if(!scrubbing)$('#time').value=s.pos;
-    $('#clock').textContent=sec(s.pos)+' / '+sec(s.len)+' s';
+    put($('#play'),{textContent:s.run?'Pause':'Play'});
+    put($('#time'),{max:String(s.len)});if(!scrubbing)put($('#time'),{value:String(s.pos)});
+    put($('#clock'),{textContent:sec(s.pos)+' / '+sec(s.len)+' s'});
     const key=JSON.stringify([s.marks,s.len]);
     if(key!==drawnMarks){drawnMarks=key;$('#marks').replaceChildren(...s.marks.filter(m=>m.tick<=s.len).map(m=>el('span',{className:m.tick>s.len*.75?'late':'',textContent:m.name==='Press'?'▾':m.tick>s.len*.75?m.name+' ▾':'▾ '+m.name,style:`left:${m.tick/s.len*100}%`})))}
-    const notes=s.notes||[],nk=JSON.stringify([s.cur,notes]);
-    if($('#notes').dataset.key!==nk){$('#notes').dataset.key=nk;$('#notes').replaceChildren(...notes.map((n,i)=>el('div',{className:'row',style:'margin-top:8px'},el('span',{className:'grow',textContent:`${n.at_seconds} s: ${n.text}`}),el('button',{className:'small',textContent:'Remove',onclick:()=>send('unnote',{n:i})}))))}
+    notes(s);
   }
-  [...$('#speeds').children].forEach(b=>{b.setAttribute('aria-pressed',+b.dataset.v===s.speed);b.disabled=live});
-  $('#a').setAttribute('aria-pressed',s.showBefore);$('#b').setAttribute('aria-pressed',!s.showBefore);
+  for(const b of $('#speeds').children)put(b,{ariaPressed:String(+b.dataset.v===s.speed)});
+  versions(s);
+  if(hidden)return;
+  side(s);
   build();
+  const v=s.versions.find(v=>v.id===s.showing);
   for(const k of s.knobs){const r=rows[k.key];if(!r)continue;const ch=!same(k.value,k.before);
-    r.card.classList.toggle('changed',ch);const was=ch&&k.kind==='number'?'was\n'+fmt(k.before[0]):'';if(r.was.textContent!==was)r.was.textContent=was;
+    r.card.classList.toggle('changed',ch);r.card.classList.toggle('kept',!!v&&!v.changes.some(c=>c.key===k.key));
+    put(r.undo,{title:v?'Take this value out of version '+v.id:'Back to the last commit'});
+    const by=k.by&&k.by!=='person'&&k.by!=='file'?k.by:'';if((r.card.dataset.by||'')!==by){if(by)r.card.dataset.by=by;else delete r.card.dataset.by}
+    put(r.was,{textContent:ch&&k.kind==='number'?'was\n'+fmt(k.before[0]):''});
     // Draw again only for news, or after the person let go of this value.
     if(busy===k.key||waits[k.key]||Date.now()-(edited[k.key]||0)<=500)r.drawn=null;else{const now=k.value+'|'+k.before;if(r.drawn!==now){r.drawn=now;r.show(k.value,k.before)}}}
-  $('#saved').textContent=`Every change is saved to ${s.file} as you make it, and the game reads that file. "Before" is the last commit.`;
-  const out=JSON.stringify(s.share,null,2);if($('#out').value!==out)$('#out').value=out;
-  $('#undoall').disabled=!s.share.changes.length;
 }
 for(const[v,t]of[[.1,'1/10 speed'],[.25,'1/4'],[.5,'1/2'],[1,'Full']]){const b=el('button',{textContent:t,onclick:()=>send('speed',{n:v})});b.dataset.v=v;$('#speeds').append(b)}
 $('#live').onclick=()=>send('play');
 $('#play').onclick=()=>send('run',{on:!st.run});
 $('#back').onclick=()=>send('seek',{n:st.pos-1});$('#fwd').onclick=()=>send('seek',{n:st.pos+1});
 $('#time').oninput=e=>{scrubbing=true;send('seek',{n:+e.target.value})};$('#time').onchange=()=>scrubbing=false;
-$('#a').onclick=()=>send('before',{on:true});$('#b').onclick=()=>send('before',{on:false});
 document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>send(b.dataset.op,{n:+b.dataset.n}));
 $('#name').onchange=e=>send('rename',{text:e.target.value});
+$('#sizes').onchange=e=>{send('size',{n:+e.target.value});e.target.blur()};
+$('#take').onclick=()=>send('take',{text:st.showing});$('#drop').onclick=()=>send('drop',{text:st.showing});
+$('#undo').onclick=()=>send('back');$('#redo').onclick=()=>send('forward');
+$('#hide').onclick=async()=>{
+  const ids=['yours',...st.versions.map(v=>v.id)];
+  for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}
+  // No number looks pressed until the first one is on screen, or it would tell which one was there before.
+  const mine=hidden={ids,ready:false};kept=null;$('#news').hidden=true;render();
+  if(await show(ids[0])){st.showing=ids[0];mine.ready=true}else hidden=null;
+  render()};
+$('#keep').onclick=()=>{kept={id:st.showing,n:hidden.ids.indexOf(st.showing)+1};hidden=null;render()};
+$('#reveal').onclick=()=>{hidden=null;render()};
+$('#unpoint').onclick=()=>send('point');
 $('#delete').onclick=()=>{if(confirm(`Delete the clip "${st.clips[st.cur]}"?`))send('delete')};
 $('#undoall').onclick=()=>{if(confirm('Undo every change since the last commit?'))send('undoAll')};
 $('#rebuild').onclick=()=>send('rebuild');
-new ResizeObserver(([e])=>$('#knobs').style.setProperty('--cols',Math.max(2,Math.floor((e.contentRect.width+6)/110)))).observe($('#knobs'));
-$('#all').onchange=$('#find').oninput=()=>build();
-const addNote=async()=>{const t=$('#note').value;if(t.trim()){$('#note').value='';if(!await send('note',{text:t}))$('#note').value||=t}};
+new ResizeObserver(()=>document.documentElement.style.setProperty('--top',$('header').offsetHeight+'px')).observe($('header'));
+new ResizeObserver(([e])=>e.contentRect.width&&$('#body').style.setProperty('--cols',Math.max(2,Math.floor((e.contentRect.width+6)/110)))).observe($('#body'));
+$('#all').onchange=$('#find').oninput=()=>build(true);
+const addNote=async()=>{
+  const t=$('#note').value,p=st.point;
+  if(!t.trim())return;
+  $('#note').value='';
+  if(!await send('note',{text:t,at:p?p.tick:st.pos,...(p&&{on:[p.x,p.y],keys:p.values.slice(0,6).map(v=>v.key)})}))$('#note').value||=t};
 $('#addnote').onclick=addNote;$('#note').onkeydown=e=>{if(e.key==='Enter')addNote()};
-$('#copy').onclick=async e=>{await navigator.clipboard.writeText($('#out').value);e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy changes',1500)};
-document.onkeydown=e=>{if(!st||st.cur<0||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return;if(e.key===' '){e.preventDefault();$('#play').click()}if(e.key==='ArrowLeft')$('#back').click();if(e.key==='ArrowRight')$('#fwd').click()};
+$('#copy').onclick=async e=>{await navigator.clipboard.writeText($('#out').textContent);e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy changes',1500)};
+// A button that was clicked with the mouse would take Space and Enter from the keys below.
+document.addEventListener('click',e=>{if(e.detail)e.target.closest('button')?.blur()});
+document.onkeydown=e=>{
+  const t=e.target,key=e.key;
+  if(!st)return;
+  if(key==='Escape'&&cancel)return cancel();
+  if((e.metaKey||e.ctrlKey)&&key.toLowerCase()==='z'){
+    if(t.classList.contains('words'))return;
+    e.preventDefault();if(hidden)return;
+    t.dirty=false;return send(e.shiftKey?'forward':'back');
+  }
+  if(e.metaKey||e.ctrlKey||e.altKey||t.matches('textarea,select,input:not([type=range],[type=checkbox])'))return;
+  if((key===' '||key==='Enter')&&(t.matches('button,summary,a')||t.type==='checkbox'))return;
+  if(hidden&&hidden.ids[key-1])return show(hidden.ids[key-1]);
+  if(st.cur>=0&&key===' '){e.preventDefault();$('#play').click()}
+  else if(st.cur>=0&&key==='ArrowLeft'&&t.type!=='range')$('#back').click();
+  else if(st.cur>=0&&key==='ArrowRight'&&t.type!=='range')$('#fwd').click();
+  else if(hidden)return;
+  else if(key==='0')show('before');
+  else if(key==='1')show('yours');
+  else if(key==='Enter'){if(!$('#take').hidden)$('#take').click()}
+  else if(st.versions.some(v=>v.id===key.toUpperCase()))show(key.toUpperCase());
+};
 poll();setInterval(poll,100);
 </script>
 </html>
