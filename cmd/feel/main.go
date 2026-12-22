@@ -80,7 +80,10 @@ func runLab(pkg, valuesFile, clipsFile, addr string, hidden bool) error {
 	if l.tuned, err = values.Parse(b); err != nil {
 		return err
 	}
-	l.before = maps.Clone(l.tuned)
+	l.before, l.first = maps.Clone(l.tuned), maps.Clone(l.tuned)
+	if l.versions, err = loadVersions(versionsPath(l.valuesPath)); err != nil {
+		return err
+	}
 	if l.clips, err = loadClips(l.clipPath); err != nil {
 		return err
 	}
@@ -118,7 +121,7 @@ func runLab(pkg, valuesFile, clipsFile, addr string, hidden bool) error {
 	}()
 
 	err = ebiten.RunGame(l)
-	l.editedAt = time.Time{}
+	l.editedAt, l.versionedAt = time.Time{}, time.Time{}
 	l.sync()
 	endGames()
 	l.games.Wait()

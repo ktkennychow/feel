@@ -31,8 +31,14 @@ type event struct {
 }
 
 type note struct {
-	At   float64 `json:"at_seconds"`
-	Text string  `json:"text"`
+	At      float64   `json:"at_seconds"`
+	Text    string    `json:"text"`
+	By      string    `json:"by,omitempty"`
+	Done    bool      `json:"done,omitempty"`
+	Reply   string    `json:"reply,omitempty"`
+	ReplyBy string    `json:"reply_by,omitempty"`
+	On      []float64 `json:"on,omitempty"` // a place, as the game draws
+	Keys    []string  `json:"keys,omitempty"`
 }
 
 // clip is a moment of play: everything the player did since the game started,

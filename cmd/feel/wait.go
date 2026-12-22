@@ -28,6 +28,8 @@ type waiter struct {
 	draw  bool   // draw the new state before answering
 	end   func() // undoes what the waiter changed, however it ends; may be nil
 	reply chan result
+
+	version string // goes into the answer
 }
 
 // wait adds a waiter. It must be called from the lab's Update.
@@ -63,7 +65,7 @@ func (l *lab) answer() {
 				l.active.draw()
 				l.active.fresh, drawn = false, true
 			}
-			msg = l.reply()
+			msg = l.reply(w.version)
 		}
 		w.finish(code, msg)
 		return true
@@ -83,7 +85,7 @@ func (l *lab) fail(msg string) {
 }
 
 // reply says where the lab stands after a command.
-func (l *lab) reply() string {
+func (l *lab) reply(version string) string {
 	pos := 0
 	if l.active != nil {
 		pos = l.active.pos
@@ -91,7 +93,11 @@ func (l *lab) reply() string {
 			pos = max(0, pos-c.Start)
 		}
 	}
-	b, _ := json.Marshal(map[string]any{"cur": l.cur, "pos": pos, "message": cmp.Or(l.trouble, l.message)})
+	m := map[string]any{"cur": l.cur, "pos": pos, "message": cmp.Or(l.trouble, l.versionTrouble, l.message), "last": l.settled()}
+	if version != "" {
+		m["version"] = version
+	}
+	b, _ := json.Marshal(m)
 	return string(b)
 }
 
@@ -130,15 +136,15 @@ func (l *lab) effect(r request) func() (int, string) {
 			return 0, ""
 		}
 	}
-	now := func() bool { return true }
 	switch r.Op {
-	case "open", "size", "play", "keep", "moment", "start", "delete", "set", "undo", "undoAll", "before":
-		return seen(now)
+	case "open", "size", "play", "keep", "moment", "start", "delete", "set", "undo", "undoAll", "before",
+		"show", "take", "drop", "back", "forward", "restore":
+		return seen(func() bool { return true })
 	case "seek":
 		// A later seek or another clip replaces this one and ends the wait too.
 		return seen(func() bool { return l.seek < 0 })
 	case "rebuild":
-		n, built := l.builds, seen(now)
+		n, built := l.builds, seen(func() bool { return true })
 		return func() (int, string) {
 			switch {
 			case l.built < n:

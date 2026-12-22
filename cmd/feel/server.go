@@ -11,7 +11,6 @@ import (
 	"image"
 	"image/png"
 	"io"
-	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -36,6 +35,7 @@ type change struct {
 	Key   string `json:"key"`
 	From  any    `json:"from"` // null for a default the game has not read yet
 	To    any    `json:"to"`
+	By    string `json:"by,omitempty"`
 	Unit  string `json:"unit,omitempty"`
 	Where string `json:"where,omitempty"`
 }
@@ -57,10 +57,11 @@ type share struct {
 // share sums up what changed since the last commit.
 func (l *lab) share() share {
 	s := share{Game: l.pkg, Values: rel(l.valuesPath), Clips: rel(l.clipPath), Changes: []change{}, Notes: []sharedNote{}}
+	owners := l.owners(nil)
 	for _, key := range l.changeable() {
 		k, _ := l.knob(key)
 		if from, to := l.plain(l.before, key), l.plain(l.tuned, key); !reflect.DeepEqual(from, to) {
-			s.Changes = append(s.Changes, change{key, from, to, k.Unit, rel(k.Where)})
+			s.Changes = append(s.Changes, change{key, from, to, l.owner(owners, key), k.Unit, rel(k.Where)})
 		}
 	}
 	for _, c := range l.clips {
@@ -115,17 +116,44 @@ func rel(path string) string {
 	return path
 }
 
-// state is everything the page shows.
-func (l *lab) state() map[string]any {
+// versionState is a version with what it changes in the person's values.
+type versionState struct {
+	*version
+	Changes []delta `json:"changes"`
+}
+
+// state is everything the page shows. Only values whose key contains find are
+// listed.
+func (l *lab) state(find string) map[string]any {
 	type row struct {
 		wire.Knob
 		Value  []float64 `json:"value"`
 		Before []float64 `json:"before"`
 		Part   float64   `json:"part"` // how much of the clip uses it
+		By     string    `json:"by,omitempty"`
 	}
 	rows := make([]row, 0, len(l.knobs))
+	owners, on := l.owners(nil), l.version(l.showing)
+	var onOwners map[string]string
+	if on != nil {
+		onOwners = l.owners(on)
+	}
 	for _, k := range l.knobs {
+		if !strings.Contains(k.Key, find) {
+			continue
+		}
 		r := row{Knob: k, Value: valueOr(l.tuned, k).Nums, Before: valueOr(l.before, k).Nums}
+		by := l.owner(owners, k.Key)
+		if l.showing == "before" {
+			r.Value = r.Before
+		} else if on != nil {
+			if v, ok := on.Values[k.Key]; ok && len(v.Nums) == len(k.Def) {
+				r.Value, by = v.Nums, cmp.Or(onOwners[k.Key], on.By)
+			}
+		}
+		if !same(r.Value, r.Before, k.Kind == "color") {
+			r.By = by
+		}
 		r.Where = rel(k.Where)
 		if l.ticks > 0 {
 			r.Part = float64(l.used[k.Key]) / float64(l.ticks)
@@ -136,9 +164,19 @@ func (l *lab) state() map[string]any {
 	for _, c := range l.clips {
 		names = append(names, c.Name)
 	}
+	versions := []versionState{}
+	for _, v := range l.versions {
+		changes := v.contents()
+		for i := range changes {
+			changes[i].From = l.nums(l.tuned, changes[i].Key)
+		}
+		versions = append(versions, versionState{v, changes})
+	}
+	history := slices.DeleteFunc(slices.Clone(l.log), func(e *entry) bool { return e.Do == "note" || e.Do == "unnote" || e.Do == "answer" })
 	m := map[string]any{
+		"showing": cmp.Or(l.showing, "yours"), "versions": versions, "last": l.settled(), "history": history[max(0, len(history)-40):],
 		"game": l.pkg, "knobs": rows, "clips": names, "cur": l.cur, "sizes": sizes, "size": l.size, "run": l.run, "speed": l.speed,
-		"showBefore": l.showBefore, "message": cmp.Or(l.trouble, l.message), "missing": l.missing, "ready": l.active != nil,
+		"showBefore": l.showing == "before", "message": cmp.Or(l.trouble, l.versionTrouble, l.message), "missing": l.missing, "ready": l.active != nil,
 		"linked": l.active == nil || l.active.link != nil, "pace": l.pace, "tps": l.tps(), "share": l.share(), "file": rel(l.valuesPath),
 	}
 	if l.active != nil {
@@ -164,22 +202,35 @@ func (l *lab) state() map[string]any {
 	return m
 }
 
-// request is one command from the page.
+// request is one command.
 type request struct {
-	Op    string    `json:"op"`
-	Key   string    `json:"key"`
-	Value []float64 `json:"value"`
-	N     float64   `json:"n"`
-	On    bool      `json:"on"`
-	Text  string    `json:"text"`
-	Now   bool      `json:"now"` // answer without waiting for the effect
+	Op      string               `json:"op"`
+	Key     string               `json:"key"`
+	Value   []float64            `json:"value"`
+	N       float64              `json:"n"`
+	On      json.RawMessage      `json:"on"` // true or false, or the place of a note
+	Text    string               `json:"text"`
+	Now     bool                 `json:"now"` // answer without waiting for the effect
+	Version string               `json:"version"`
+	Why     string               `json:"why"`
+	Values  map[string][]float64 `json:"values"`
+	From    []float64            `json:"from"` // the value the sender means to replace
+	Turn    string               `json:"turn"` // the same for all sets of one turn of a knob
+	Clip    *int                 `json:"clip"`
+	At      *int                 `json:"at"` // tick in the clip
+	Keys    []string             `json:"keys"`
+
+	by string
 }
 
 var errStarting = errors.New("the game is still starting")
 
+const commands = "play, open, size, rebuild, press, keep, moment, set, undo, undoAll, before, show, try, take, drop, name, " +
+	"back, forward, restore, run, speed, seek, start, end, rename, delete, note, answer, unnote"
+
 func (l *lab) do(r request) error {
 	c, i := l.clip(), int(r.N)
-	l.message = ""
+	l.message, l.made = "", ""
 	switch r.Op {
 	case "play":
 		l.open(playing)
@@ -195,31 +246,37 @@ func (l *lab) do(r request) error {
 		l.size = i
 		l.open(l.cur)
 	case "run":
-		l.run, l.pace = r.On, pace{}
+		l.run, l.pace = string(r.On) == "true", pace{}
 	case "speed":
 		l.speed = min(max(r.N, 0.05), 2)
 	case "before":
-		l.showBefore = r.On
+		l.showing = ""
+		if string(r.On) == "true" {
+			l.showing = "before"
+		}
 		l.push()
-	case "set":
-		k, err := l.knob(r.Key)
-		if err != nil {
-			return err
-		}
-		if len(r.Value) != len(k.Def) {
-			return fmt.Errorf("%s needs %d numbers", r.Key, len(k.Def))
-		}
-		l.change(k, fit(k, r.Value))
-	case "undo":
-		k, err := l.knob(r.Key)
-		if err != nil {
-			return err
-		}
-		l.change(k, valueOr(l.before, k).Nums)
+	case "show":
+		return l.show(r.Text)
+	case "set", "undo":
+		return l.setValue(r)
 	case "undoAll":
-		keys := l.changeable()
-		l.tuned = maps.Clone(l.before)
-		l.edited(keys...)
+		return l.undoAll(r.by)
+	case "try":
+		return l.try(r)
+	case "take", "drop":
+		return l.finish(r)
+	case "name":
+		v := l.version(r.Version)
+		if v == nil {
+			return fmt.Errorf("there is no version %q", r.Version)
+		}
+		v.Name, v.Why = cmp.Or(strings.TrimSpace(r.Text), v.Name), cmp.Or(strings.TrimSpace(r.Why), v.Why)
+		l.made = v.ID
+		l.versionsChanged()
+	case "back", "forward":
+		return l.travel(r.by, r.Op == "back")
+	case "restore":
+		return l.restore(r.by, i)
 	case "rebuild":
 		l.message = "Building the game…"
 		l.builds++
@@ -272,11 +329,15 @@ func (l *lab) do(r request) error {
 			end := l.active.pos
 			l.keep("Clip", min(end-1, end-int(r.N*float64(l.tps()))), end)
 		}
-	default:
+	case "note", "answer", "unnote":
+		return l.annotate(r)
+	case "seek", "start", "end", "rename", "delete":
 		if c == nil {
 			return fmt.Errorf("open a clip before %q", r.Op)
 		}
 		return l.edit(c, r)
+	default:
+		return fmt.Errorf("unknown command %q. The commands are %s", r.Op, commands)
 	}
 	return nil
 }
@@ -301,21 +362,68 @@ func (l *lab) edit(c *clip, r request) error {
 	case "delete":
 		l.clips = slices.Delete(l.clips, l.cur, l.cur+1)
 		l.open(playing)
-	case "note":
-		if l.active == nil {
-			return errStarting
-		}
-		if t := strings.TrimSpace(r.Text); t != "" {
-			at := float64(max(0, l.active.pos-c.Start)) / float64(l.tps())
-			c.Notes = append(c.Notes, note{math.Round(at*100) / 100, t})
-		}
-	case "unnote":
-		if i >= 0 && i < len(c.Notes) {
-			c.Notes = slices.Delete(c.Notes, i, i+1)
-		}
-	default:
-		return fmt.Errorf("unknown command %q", r.Op)
 	}
+	l.saveClips()
+	return nil
+}
+
+// annotate handles notes. They work on any clip, without moving the picture.
+func (l *lab) annotate(r request) error {
+	n := l.cur
+	if r.Clip != nil {
+		n = *r.Clip
+	}
+	if r.Clip == nil && n == playing {
+		return fmt.Errorf("open a clip before %q, or say which with clip", r.Op)
+	}
+	if n < 0 || n >= len(l.clips) {
+		return fmt.Errorf("there is no clip %d", n)
+	}
+	c, i, t := l.clips[n], int(r.N), strings.TrimSpace(r.Text)
+	e := entry{By: r.by, Do: r.Op, Clip: c.Name}
+	var tick int
+	switch r.Op {
+	case "note":
+		switch {
+		case r.At != nil:
+			tick = min(max(*r.At, 0), c.End-c.Start)
+		case n == l.cur:
+			if l.active == nil {
+				return errStarting
+			}
+			tick = max(0, l.active.pos-c.Start)
+		}
+		var on []float64
+		if r.On != nil {
+			if err := json.Unmarshal(r.On, &on); err != nil || len(on) != 2 {
+				return errors.New("on is a place: [x, y]")
+			}
+		}
+		for _, key := range r.Keys {
+			if _, err := l.named(key); err != nil {
+				return err
+			}
+		}
+		if t == "" {
+			return nil
+		}
+		at := math.Round(float64(tick)/float64(l.tps())*100) / 100
+		c.Notes = append(c.Notes, note{At: at, Text: t, By: r.by, On: on, Keys: r.Keys})
+	case "answer":
+		if i < 0 || i >= len(c.Notes) || t == "" {
+			return errors.New("an answer needs n, the number of a note, and text")
+		}
+		c.Notes[i].Reply, c.Notes[i].ReplyBy, c.Notes[i].Done = t, r.by, true
+		tick = int(math.Round(c.Notes[i].At * float64(l.tps())))
+	case "unnote":
+		if i < 0 || i >= len(c.Notes) {
+			return nil
+		}
+		t, tick = c.Notes[i].Text, int(math.Round(c.Notes[i].At*float64(l.tps())))
+		c.Notes = slices.Delete(c.Notes, i, i+1)
+	}
+	e.Text, e.Tick = t, &tick
+	l.logged(e)
 	l.saveClips()
 	return nil
 }
@@ -352,7 +460,7 @@ func (l *lab) edited(keys ...string) {
 	for _, key := range keys {
 		l.edits[key] = true
 	}
-	l.showBefore, l.editedAt = false, time.Now()
+	l.editedAt = time.Now()
 	l.push()
 }
 
@@ -380,9 +488,9 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(page)
 	})
-	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		var b []byte
-		call(func() { b, _ = json.Marshal(l.state()) })
+		call(func() { b, _ = json.Marshal(l.state(r.URL.Query().Get("find"))) })
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(b)
 	})
@@ -415,6 +523,7 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		req.by = sender(r.Header.Get("X-Feel"))
 		var err error
 		var now string
 		var later <-chan result
@@ -424,14 +533,18 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 				return
 			}
 			if done := l.effect(req); done != nil && !req.Now {
-				later = l.wait(r.Context(), waiter{done: done, draw: true})
+				later = l.wait(r.Context(), waiter{done: done, draw: true, version: l.made})
 			} else {
-				now = l.reply()
+				now = l.reply(l.made)
 			}
 		})
 		turn.RUnlock()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			code := http.StatusBadRequest
+			if errors.As(err, new(held)) {
+				code = http.StatusConflict
+			}
+			http.Error(w, err.Error(), code)
 			return
 		}
 		res := result{http.StatusOK, now}

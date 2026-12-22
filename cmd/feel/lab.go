@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"slices"
@@ -61,15 +62,27 @@ type lab struct {
 	spawned chan started
 
 	// Tuned values, by key. before holds those of the last commit.
-	knobs      []wire.Knob
-	tuned      map[string]values.Value
-	before     map[string]values.Value
-	showBefore bool
-	onDisk     string
-	edits      map[string]bool // keys changed here and not saved yet
-	editedAt   time.Time
-	checkedAt  time.Time
-	trouble    string // why the file cannot be read or saved
+	knobs     []wire.Knob
+	tuned     map[string]values.Value
+	before    map[string]values.Value
+	first     map[string]values.Value // as they were when the lab started
+	onDisk    string
+	edits     map[string]bool // keys changed here and not saved yet
+	editedAt  time.Time
+	checkedAt time.Time
+	trouble   string // why the file cannot be read or saved
+
+	versions       []*version
+	showing        string // a version's id, "before", or "" for the person's values
+	unsaved        bool   // a version changed and is not saved yet
+	versionedAt    time.Time
+	versionTrouble string
+
+	log  []*entry
+	seq  int    // number of the newest entry
+	made string // the version the last command was about
+
+	sent map[string][]float64 // what the game was last given
 
 	clips   []*clip
 	cur     int // index in clips, or playing
@@ -179,20 +192,30 @@ func (l *lab) retire(g **guest) {
 
 func (l *lab) numbers() map[string][]float64 {
 	from := l.tuned
-	if l.showBefore {
+	if l.showing == "before" {
 		from = l.before
 	}
 	m := make(map[string][]float64, len(from))
 	for k, v := range from {
 		m[k] = v.Nums
 	}
+	if v := l.version(l.showing); v != nil {
+		for k, val := range v.Values {
+			m[k] = val.Nums
+		}
+	}
 	return m
 }
 
 func (l *lab) push() {
+	m := l.numbers()
+	if maps.EqualFunc(m, l.sent, slices.Equal) {
+		return
+	}
+	l.sent = m
 	for _, g := range []*guest{l.active, l.warm} {
 		if g != nil {
-			g.tell(wire.FromLab{Set: l.numbers()})
+			g.tell(wire.FromLab{Set: m})
 		}
 	}
 }
@@ -631,6 +654,9 @@ func (l *lab) Layout(w, h int) (int, int) {
 // may edit the file at any time, so only the keys changed here are written.
 func (l *lab) sync() {
 	now := time.Now()
+	if l.unsaved && now.Sub(l.versionedAt) > 300*time.Millisecond {
+		l.saveVersions()
+	}
 	save := len(l.edits) > 0 && now.Sub(l.editedAt) > 300*time.Millisecond
 	if !save && now.Sub(l.checkedAt) < time.Second {
 		return
@@ -672,7 +698,11 @@ func (l *lab) merge() error {
 			delete(tuned, key)
 		}
 	}
+	changes := l.diff(l.tuned, tuned)
 	l.tuned, l.onDisk = tuned, string(b)
+	if len(changes) > 0 {
+		l.logged(entry{By: "file", Do: "set", Changes: changes})
+	}
 	l.push()
 	return nil
 }

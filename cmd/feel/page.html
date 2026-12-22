@@ -129,7 +129,7 @@ const send=(op,x={})=>{
   return mine.sent=queue=queue.then(async()=>{
     if(last===mine)last={};
     let ok=false;
-    try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'1'},body:JSON.stringify({op,now:true,...mine.x})});ok=r.ok;error=ok?'':await r.text()}catch{}
+    try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'page'},body:JSON.stringify({op,now:true,...mine.x})});ok=r.ok;error=ok?'':await r.text()}catch{}
     poll();return ok})};
 const fmt=v=>String(Math.round(v*1000)/1000), same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const words=s=>{s=s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[._-]+/g,' ').toLowerCase();return s[0].toUpperCase()+s.slice(1)};

@@ -56,7 +56,7 @@ func TestClipDropsPointerMovesNothingDependsOn(t *testing.T) {
 func TestClipFileRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "clips.json")
 	want := []*clip{
-		{Name: "Shuffle", Size: "Desktop", Start: 10, End: 60, Notes: []note{{0.5, "too slow"}}, Events: press(12, "btn:shuffle")},
+		{Name: "Shuffle", Size: "Desktop", Start: 10, End: 60, Notes: []note{{At: 0.5, Text: "too slow"}}, Events: press(12, "btn:shuffle")},
 		{Name: "Idle", Size: "Desktop", End: 5},
 	}
 	if err := os.WriteFile(path, formatClips(want), 0o644); err != nil {
@@ -131,7 +131,7 @@ func TestSavingWaitsUntilABrokenFileIsRepaired(t *testing.T) {
 
 func TestShareIncludesChangesTheGameHasNotReadYet(t *testing.T) {
 	l := labWith(t, `{"a": {"x": 1}}`)
-	want := []change{{Key: "a.x", To: 1.0}}
+	want := []change{{Key: "a.x", To: 1.0, By: "file"}}
 	if got := l.share().Changes; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
