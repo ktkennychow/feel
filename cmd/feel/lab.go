@@ -117,6 +117,7 @@ type lab struct {
 	pace    pace
 
 	jobs     []*job          // the first one runs
+	learned  bool            // the clips were replayed for the values they read
 	point    *pointing       // the spot the person pointed at
 	shots    []chan<- []byte // who waits for a picture
 	waiters  []*waiter
@@ -323,8 +324,7 @@ func (l *lab) hear(g *guest) {
 	for _, m := range g.receive() {
 		g.knobs = append(g.knobs, m.Knobs...)
 		for _, k := range m.Knobs {
-			// What only a scout read is not on the person's screen.
-			if !g.unseen && !slices.ContainsFunc(l.knobs, func(o wire.Knob) bool { return o.Key == k.Key }) {
+			if !slices.ContainsFunc(l.knobs, func(o wire.Knob) bool { return o.Key == k.Key }) {
 				l.knobs = append(l.knobs, k)
 			}
 		}
@@ -490,6 +490,10 @@ func (l *lab) step() error {
 		l.refresh()
 	}
 	l.work()
+	if !l.learned && l.active != nil && l.active.link != nil {
+		l.learned = true
+		l.learn(slices.Clone(l.clips))
+	}
 	l.hire()
 	l.welcome()
 	if l.warm != nil && l.warm.sess.Err() != nil {

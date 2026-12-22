@@ -106,7 +106,6 @@ func (j *job) scout(sz size, values map[string][]float64) (*guest, error) {
 			if s.err != nil {
 				return nil, s.err
 			}
-			s.g.unseen = true
 			return s.g, s.g.outfit(sz)
 		default:
 		}
@@ -140,4 +139,37 @@ func (j *job) look(g *guest) error {
 		j.l.hear(g)
 		return g.answers >= mark
 	})
+}
+
+// learn replays clips one by one, so that all their values are known before
+// anyone opens them. Other jobs get their turn in between.
+func (l *lab) learn(clips []*clip) {
+	if len(clips) == 0 {
+		return
+	}
+	c, sz, values := *clips[0], sizes[l.size], l.numbers("yours")
+	l.jobs = append(l.jobs, l.start(l.ctx, func(j *job) error {
+		g, err := j.scout(sz, values)
+		if err != nil {
+			return err
+		}
+		defer l.retire(&g)
+		// The last ticks before a goal are drawn, and some values are only read
+		// in Draw.
+		for t := c.Start; t < c.End; {
+			t = min(t+drawnBefore, c.End)
+			if err := j.toward(g, &c, t); err != nil {
+				return err
+			}
+		}
+		// The game reports new values a little after it reads them.
+		read := time.Now()
+		if err := j.wait(g, func() bool { return time.Since(read) > 60*time.Millisecond }); err != nil {
+			return err
+		}
+		return j.look(g)
+	}, func(error) {
+		// A clip that does not run says so when it is opened.
+		l.learn(clips[1:])
+	}))
 }

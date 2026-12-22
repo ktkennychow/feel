@@ -300,7 +300,7 @@ func (l *lab) do(r request) error {
 					return
 				}
 				// Defaults and places in the code may have changed.
-				l.bin, l.knobs, l.message = bin, nil, ""
+				l.bin, l.knobs, l.learned, l.message = bin, nil, false, ""
 				l.open(l.cur)
 			}
 		}()

@@ -466,7 +466,7 @@ func (l *lab) named(key string) (wire.Knob, error) {
 	k, err := l.knob(key)
 	if err != nil && len(l.knobs) > 0 {
 		near := slices.MinFunc(l.knobs, func(a, b wire.Knob) int { return edits(key, a.Key) - edits(key, b.Key) })
-		err = fmt.Errorf("%w. Did you mean %q?", err, near.Key)
+		err = fmt.Errorf("%w. Did you mean %q? The lab knows a value once a clip or the game has read it", err, near.Key)
 	}
 	return k, err
 }

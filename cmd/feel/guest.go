@@ -97,7 +97,6 @@ type guest struct {
 	looked  bool        // screen is up to date for this tick
 	lost    bool        // the pointer's element is not on this screen
 	changed bool        // a value changed after its first tick
-	unseen  bool        // a scout
 	knobs   []wire.Knob // the values it has read
 	held    bool
 	x, y    float64
