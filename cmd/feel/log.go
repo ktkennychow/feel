@@ -138,8 +138,11 @@ func (l *lab) logged(e entry) {
 	l.seq++
 	now := time.Now()
 	e.N, e.At, e.updated, e.after = l.seq, now.Format(time.RFC3339), now, maps.Clone(l.tuned)
-	if e.ver != nil {
-		e.Version = e.ver.ID
+	if v := e.ver; v != nil {
+		e.Version = v.ID
+		if e.By != v.By && !slices.Contains(v.Hands, e.By) {
+			v.Hands = append(v.Hands, e.By)
+		}
 	}
 	if e.Changes == nil {
 		e.Changes = []delta{}
@@ -220,7 +223,7 @@ func (l *lab) protect(by string, v *version, d delta, from []float64) error {
 	case by == person:
 		return nil
 	case v != nil:
-		who = cmp.Or(l.owners(v)[d.Key], v.Changed, v.By)
+		who = cmp.Or(l.owners(v)[d.Key], v.other(by), v.By)
 	default:
 		who = l.owner(l.owners(nil), d.Key)
 	}
@@ -259,9 +262,31 @@ func (l *lab) protectAll(by string, changes []delta) error {
 		called(who), strings.Join(keys[:min(len(keys), 3)], ", ")))
 }
 
+// watched returns an error if somebody else has the version on screen.
+func (l *lab) watched(by string, v *version) error {
+	if by == person || v.ID != l.showing || l.shownBy == by {
+		return nil
+	}
+	return held(fmt.Sprintf("version %s is on the screen of %s now. Try again later.", v.ID, called(cmp.Or(l.shownBy, person))))
+}
+
+// other names somebody else than by who worked on the version, the person first.
+func (v *version) other(by string) string {
+	who := ""
+	for _, h := range append([]string{v.By}, v.Hands...) {
+		if h == person && by != person {
+			return h
+		}
+		if h != by {
+			who = h
+		}
+	}
+	return who
+}
+
 func (l *lab) protectVersion(by string, v *version) error {
-	who := cmp.Or(v.Changed, v.By)
-	if by == person || who == by {
+	who := v.other(by)
+	if by == person || who == "" {
 		return nil
 	}
 	return held(fmt.Sprintf(`version %s holds work of %s. Make your own with "try".`, v.ID, called(who)))
@@ -303,9 +328,6 @@ func (l *lab) setValue(r request) error {
 	}
 	if !changed {
 		return nil
-	}
-	if v != nil && r.by != v.By {
-		v.Changed = r.by
 	}
 	l.write(v, []delta{d})
 	if r.Op == "set" {
@@ -402,8 +424,9 @@ func (l *lab) travel(by string, back bool) error {
 			return err
 		}
 	case s.Do == "try", s.Do == "take", s.Do == "drop":
-		if err := l.protectVersion(by, s.ver); err != nil {
-			return err
+		if err := cmp.Or(l.protectVersion(by, s.ver), l.watched(by, s.ver)); err != nil {
+			s.taken, l.message = true, "Left as it is: "+err.Error()
+			return nil
 		}
 		l.remove(s.ver)
 	}
@@ -433,7 +456,7 @@ func (l *lab) travel(by string, back bool) error {
 	if v != nil && slices.Contains(l.versions, v) {
 		l.made = v.ID
 		if by == person {
-			l.showing = v.ID
+			l.showing, l.shownBy = v.ID, person
 		}
 	}
 	l.write(v, apply)

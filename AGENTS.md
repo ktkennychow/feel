@@ -33,7 +33,7 @@ The values in the game's `feel.json` are tuned by hand and belong to the person.
 - **Notes are tasks.** Do what a note asks, then `answer` it with one sentence. A note may hold the spot (`on`) and the values behind it (`keys`).
 - **Leave the screen to the person.** Making, changing or removing versions and values never changes which version they see. `play`, `open`, `size`, `show`, `run`, `speed`, `seek`, `start`, `end` and `point` move what they see. Use them only in a lab of your own, or when asked.
 
-The lab refuses to let you change a value that somebody else set, also when it is already committed, or to remove a version that somebody else worked on (status 409). It says how to go on.
+The lab refuses to let you change a value that somebody else set, also when it is already committed, or to remove a version, a clip or a note that somebody else worked on, or a version that is on their screen (status 409). It says how to go on.
 
 ### Commands
 
@@ -81,7 +81,7 @@ A tick is one update of the game. `tps` in the state says how many there are in 
 | `speed` | `n`: 0.05 to 2 | Sets the speed of the clip. 1 is normal. |
 | `seek` | `n`: tick in the clip | Pauses at that tick. |
 | `start`, `end` | `n`: ticks to move, + or - | Moves the start or the end of the clip. |
-| `rename`, `delete` | `text` for the new name | Renames or deletes the open clip. |
+| `rename`, `delete` | `text` for the new name | Renames the open clip, or deletes it if you made it. |
 | `point` | `on`: `[x,y]`, or `text`: element id | Does what a click in the game window does: pauses, and finds the values behind the spot. |
 | `glow` | `key` | Lights up in the window what this value changes. Only after `point`. |
 

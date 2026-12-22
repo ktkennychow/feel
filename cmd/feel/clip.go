@@ -47,18 +47,21 @@ type note struct {
 type clip struct {
 	Name   string  `json:"name"`
 	Size   string  `json:"size"`
+	By     string  `json:"by,omitempty"` // empty for the person
 	Start  int     `json:"start"`
 	End    int     `json:"end"`
 	Notes  []note  `json:"notes,omitempty"`
 	Events []event `json:"events"`
+
+	numbered int // the highest number a note got
 }
 
 func (c *clip) nextNote() int {
-	n := 0
 	for _, o := range c.Notes {
-		n = max(n, o.N)
+		c.numbered = max(c.numbered, o.N)
 	}
-	return n + 1
+	c.numbered++
+	return c.numbered
 }
 
 func loadClips(path string) ([]*clip, error) {

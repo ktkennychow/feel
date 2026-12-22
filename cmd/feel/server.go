@@ -263,6 +263,7 @@ func (l *lab) do(r request) error {
 		}
 		l.push()
 	case "show":
+		l.shownBy = r.by
 		return l.show(r.Text)
 	case "set", "undo":
 		return l.setValue(r)
@@ -282,6 +283,7 @@ func (l *lab) do(r request) error {
 		}
 		v.Name, v.Why = cmp.Or(strings.TrimSpace(r.Text), v.Name), cmp.Or(strings.TrimSpace(r.Why), v.Why)
 		l.made = v.ID
+		l.logged(entry{By: r.by, Do: "name", ver: v, Text: v.Name})
 		l.versionsChanged()
 	case "back", "forward":
 		return l.travel(r.by, r.Op == "back")
@@ -331,13 +333,13 @@ func (l *lab) do(r request) error {
 				return fmt.Errorf("there is no moment %d", i)
 			}
 			m, second := l.moments[i], l.tps()
-			l.keep(m.Name, m.Tick-second/6, m.Tick+second*3/2)
+			l.keep(r.by, m.Name, m.Tick-second/6, m.Tick+second*3/2)
 		} else {
 			if r.N <= 0 || l.active.pos == 0 {
 				return errors.New("there is nothing to keep: n is how many of the last seconds you want")
 			}
 			end := l.active.pos
-			l.keep("Clip", min(end-1, end-int(r.N*float64(l.tps()))), end)
+			l.keep(r.by, "Clip", min(end-1, end-int(r.N*float64(l.tps()))), end)
 		}
 	case "note", "answer", "unnote":
 		return l.annotate(r)
@@ -392,6 +394,9 @@ func (l *lab) edit(c *clip, r request) error {
 			e.Text = c.Name
 		}
 	case "delete":
+		if by := cmp.Or(c.By, person); r.by != person && r.by != by {
+			return held(called(by) + " made this clip.")
+		}
 		l.clips = slices.Delete(l.clips, l.cur, l.cur+1)
 		l.open(playing)
 	}

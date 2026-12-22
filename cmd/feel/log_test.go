@@ -189,7 +189,10 @@ func TestVersionThatThePersonTunedIsTheirs(t *testing.T) {
 	on.Version = "A"
 	must(t, l, person, on)
 	refused(t, l, "claude", request{Op: "drop", Text: "A"})
-	refused(t, l, "claude", request{Op: "back"})
+	must(t, l, "claude", request{Op: "back"}) // leaves it, and says so
+	if l.version("A") == nil || l.message == "" {
+		t.Fatal("back removed the version")
+	}
 	refused(t, l, "claude", request{Op: "name", Version: "A", Text: "Mine"})
 	refused(t, l, "claude", request{Op: "undoAll", Version: "A"})
 	on.Value = []float64{2}
@@ -231,8 +234,7 @@ func TestVersionComesBackOnce(t *testing.T) {
 	must(t, l, person, request{Op: "take", Text: "A"})
 	must(t, l, "claude", request{Op: "back"})
 	must(t, l, person, request{Op: "back"})
-	must(t, l, "claude", request{Op: "forward"})
-	if len(l.versions) != 1 {
+	if err := l.add(l.version("A")); err != nil || len(l.versions) != 1 {
 		t.Fatalf("%d versions", len(l.versions))
 	}
 	must(t, l, person, request{Op: "drop", Text: "A"})
@@ -281,4 +283,50 @@ func TestNobodyElseIsCalledThePerson(t *testing.T) {
 			t.Errorf("sender(%q) = %q", name, got)
 		}
 	}
+}
+
+func TestEveryoneWhoWorkedOnAVersionCounts(t *testing.T) {
+	l := tunedLab(t)
+	must(t, l, person, request{Op: "try", Values: map[string][]float64{"a.x": {5}}})
+	on := set("a.x", 6)
+	on.Version, on.From = "A", []float64{5}
+	must(t, l, "claude", on)
+	refused(t, l, "claude", request{Op: "drop", Text: "A"})
+
+	must(t, l, "claude", request{Op: "try", Values: map[string][]float64{"a.x": {5}}})
+	must(t, l, person, request{Op: "name", Version: "B", Text: "Nice"})
+	on.Version = "B"
+	on.From = []float64{5}
+	must(t, l, "codex", on)
+	refused(t, l, "codex", request{Op: "drop", Text: "B"})
+	refused(t, l, "claude", request{Op: "drop", Text: "B"})
+	must(t, l, person, request{Op: "drop", Text: "B"})
+}
+
+func TestClipOfThePersonStays(t *testing.T) {
+	l := tunedLab(t)
+	l.clips, l.cur = []*clip{{Name: "c", End: 60}}, 0
+	refused(t, l, "claude", request{Op: "delete"})
+	n, at := 0, 0
+	note := request{Op: "note", Text: "one", Clip: &n, At: &at}
+	must(t, l, person, note)
+	must(t, l, person, request{Op: "unnote", Clip: &n, N: 1})
+	must(t, l, person, note)
+	if got := l.clips[0].Notes[0].N; got != 2 {
+		t.Errorf("the new note has the number of the old one: %d", got)
+	}
+}
+
+func TestVersionOnScreenIsNotTakenAway(t *testing.T) {
+	l := tunedLab(t)
+	try := request{Op: "try", Values: map[string][]float64{"a.x": {5}}}
+	must(t, l, "claude", try)
+	must(t, l, person, request{Op: "show", Text: "A"})
+	refused(t, l, "claude", request{Op: "drop", Text: "A"})
+	must(t, l, "claude", request{Op: "back"})
+	if l.showing != "A" {
+		t.Fatalf("showing %q", l.showing)
+	}
+	must(t, l, "claude", request{Op: "show", Text: "A"})
+	must(t, l, "claude", request{Op: "drop", Text: "A"})
 }

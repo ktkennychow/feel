@@ -21,9 +21,9 @@ type version struct {
 	Name string `json:"name"`
 	Why  string `json:"why,omitempty"`
 	By   string `json:"by"`
-	// Changed is who else set a value in it, so that nobody throws that away.
-	Changed string                  `json:"changed_by,omitempty"`
-	Values  map[string]values.Value `json:"-"`
+	// Hands are the others who worked on it. Nobody may throw that away for them.
+	Hands  []string                `json:"changed_by,omitempty"`
+	Values map[string]values.Value `json:"-"`
 }
 
 // savedVersion is a version as the file holds it, with values as in feel.json.
@@ -196,6 +196,11 @@ func (l *lab) finish(r request) error {
 	}
 	if err := l.protectVersion(r.by, v); err != nil {
 		return err
+	}
+	if r.Op == "drop" {
+		if err := l.watched(r.by, v); err != nil {
+			return err
+		}
 	}
 	e := entry{By: r.by, Do: r.Op, ver: v}
 	if r.Op == "take" {

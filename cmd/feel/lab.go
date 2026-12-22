@@ -77,6 +77,7 @@ type lab struct {
 	showing        string // a version's id, "before", or "" for the person's values
 	unsaved        bool   // a version changed and is not saved yet
 	versionedAt    time.Time
+	shownBy        string // who put the version on screen
 	versionTrouble string
 	versionsOnDisk string
 	letters        int // how many letters were given to versions
@@ -801,11 +802,15 @@ func (l *lab) saveClips() {
 }
 
 // keep turns part of what was just played into a clip and opens it.
-func (l *lab) keep(name string, start, end int) {
+func (l *lab) keep(by, name string, start, end int) {
 	if l.cur != playing || l.active == nil {
 		return
 	}
-	l.clips = append(l.clips, newClip(uniqueName(l.clips, name), sizes[l.size].Name, l.rec, start, end))
+	c := newClip(uniqueName(l.clips, name), sizes[l.size].Name, l.rec, start, end)
+	if by != person {
+		c.By = by
+	}
+	l.clips = append(l.clips, c)
 	l.saveClips()
 	l.open(len(l.clips) - 1)
 }
