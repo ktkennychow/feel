@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -493,6 +494,46 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		call(func() { b, _ = json.Marshal(l.state(r.URL.Query().Get("find"))) })
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(b)
+	})
+	mux.HandleFunc("GET /api/wait", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		num := func(name string, def int) (int, error) {
+			if !q.Has(name) {
+				return def, nil
+			}
+			return strconv.Atoi(q.Get(name))
+		}
+		after, err := num("after", 0)
+		seconds, err2 := num("for", 50)
+		if err := errors.Join(err, err2); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		who := sender(r.Header.Get("X-Feel"))
+		until := time.Now().Add(time.Duration(min(max(seconds, 0), 600)) * time.Second)
+		// It looks again and again, and holds nothing that others wait for.
+		for {
+			var b []byte
+			done := false
+			call(func() {
+				last, events := l.news(after, who)
+				if !q.Has("after") {
+					events = events[:0]
+				}
+				done = !q.Has("after") || len(events) > 0 || time.Now().After(until)
+				b, _ = json.Marshal(map[string]any{"last": last, "events": events})
+			})
+			if done {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(b)
+				return
+			}
+			select {
+			case <-time.After(50 * time.Millisecond):
+			case <-r.Context().Done():
+				return
+			}
+		}
 	})
 	mux.HandleFunc("GET /api/frame.png", func(w http.ResponseWriter, r *http.Request) {
 		shot := make(chan []byte, 1)
