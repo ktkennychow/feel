@@ -31,9 +31,9 @@ The values in the game's `feel.json` are tuned by hand and belong to the person.
 - **Look without disturbing.** Film strips and `/api/at` run in a second copy of the game that nobody sees.
 - **Wait, do not ask again and again.** `/api/wait` answers when the person did something: took or dropped a version, turned a knob, wrote a note, pointed at a spot.
 - **Notes are tasks.** Do what a note asks, then `answer` it with one sentence. A note may hold the spot (`on`) and the values behind it (`keys`).
-- **Leave the screen to the person.** `play`, `open`, `size`, `show`, `run`, `speed`, `seek`, `start`, `end` and `point` move what they see. Use them only in a lab of your own, or when asked.
+- **Leave the screen to the person.** Making, changing or removing versions and values never changes which version they see. `play`, `open`, `size`, `show`, `run`, `speed`, `seek`, `start`, `end` and `point` move what they see. Use them only in a lab of your own, or when asked.
 
-The lab refuses to let you change a value that somebody else set (status 409), and says how to go on.
+The lab refuses to let you change a value that somebody else set, also when it is already committed, or to remove a version that somebody else worked on (status 409). It says how to go on.
 
 ### Commands
 
@@ -48,7 +48,7 @@ A tick is one update of the game. `tps` in the state says how many there are in 
 | `op` | Fields | What it does |
 |---|---|---|
 | `try` | `text`: name, `why`: one sentence, `values`: `{"key": [12]}` | Makes a version. The answer has its letter in `version`. Without `values` it copies what is on screen. |
-| `set` | `key`, `value`, `version` | Changes a value of that version. Without `version`, it changes what is on screen. `"from": [8]` says which value you mean to replace, and is needed when somebody else set it. |
+| `set` | `key`, `value`, `version` | Changes a value of that version, or of `yours`, the person's values. Without `version`, it changes what is on screen. `"from": [8]` says which value you mean to replace, and is needed when somebody else set it. |
 | `name` | `version`, `text`, `why` | Changes a version's name or reason. |
 | `show` | `text`: a letter, `yours` or `before` | Puts a version, the person's values, or the last commit on screen. |
 | `take` | `text`: a letter | Puts the version's changes into the person's values, and so into the file. This is the person's choice to make. |
@@ -56,15 +56,15 @@ A tick is one update of the game. `tps` in the state says how many there are in 
 | `back`, `forward` | | Takes back your own last step, or does it again. |
 | `restore` | `n`: number in `history` | Puts the values back to how they were after that step. 0 is when the lab started. |
 | `undo` | `key`, `version` | Puts one value back to the last commit, or takes it out of the version. |
-| `undoAll` | | The same for all values. |
+| `undoAll` | `version` | The same for all values. |
 
 **Notes**
 
 | `op` | Fields | What it does |
 |---|---|---|
 | `note` | `text`, `clip`, `at`: tick, `on`: `[x,y]`, `keys` | Adds a note to a clip. Without `clip` and `at`: here and now. |
-| `answer` | `clip`, `n`: number of the note, `text` | Answers a note and marks it done. |
-| `unnote` | `clip`, `n` | Removes a note. |
+| `answer` | `clip`, `n`: the note's `n`, `text` | Answers a note and marks it done. |
+| `unnote` | `clip`, `n`: the note's `n` | Removes a note of your own. |
 
 **The game and its clips**
 
@@ -93,7 +93,7 @@ A tick is one update of the game. `tps` in the state says how many there are in 
 {"last": 14, "events": [{"n": 14, "by": "person", "do": "take", "version": "B", "changes": [{"key": "door.slideTime", "from": [0.5], "to": [0.3]}]}]}
 ```
 
-Ask again with the new `last`. It waits 50 seconds, or `&for=300`, and then answers without events. Without `after` it gives the current `last` at once. A turned knob is told one second after it stops.
+An event for a note has its number in `note`, and `clip`, `text`, `on` and `keys`. Ask again with the new `last`. It waits 50 seconds, or `&for=300`, and then answers without events. Without `after` it gives the current `last` at once. A turned knob is told one second after it stops.
 
 ### Look
 
@@ -106,7 +106,7 @@ Ask again with the new `last`. It waits 50 seconds, or `&for=300`, and then answ
 | `n`, `from`, `to` | How many pictures (1 to 24, up to 8 with several versions) and from which tick to which. |
 | `crop` | `x,y,w,h` or an element id. Shows only that part, larger. Use it: small pictures cost you less. |
 
-`GET /api/at?x=864&y=1215&tick=60` finds the values behind a spot by changing each one a little and looking at what moves. `?element=door` asks for a whole element. It also takes `clip`, `size` and `version`. Each answer in `values` has the `key`, its `value`, the `share` of the picture it changes and the `box` around that. The smallest comes first, because it says the most about the spot. It takes up to 15 seconds, so try `/api/state?find=` first when you can guess the name. An element id that is not there gets a list of those that are. Values that change nothing at that very tick, such as a sound or a movement that is already over, are not found.
+`GET /api/at?x=864&y=1215&tick=60` finds the values behind a spot by changing each one a little and looking at what moves. `?element=door` asks for a whole element. It also takes `clip`, `size` and `version`. Each answer in `values` has the `key`, its `value`, the `share` of the picture it changes and the `box` around that. The smallest comes first, because it says the most about the spot. It takes up to 20 seconds, so try `/api/state?find=` first when you can guess the name. An element id that is not there gets a list of those that are. Values that change nothing at that very tick, such as a sound or a movement that is already over, are not found.
 
 Places are in the coordinates the game draws in, which are `screen` wide and high.
 

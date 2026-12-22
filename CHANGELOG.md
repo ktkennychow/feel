@@ -24,7 +24,8 @@
 - `/api/at` finds the values behind a spot or an element.
 - Film strips no longer move the clip on screen. They can show several versions below each other, another clip or screen, and only a part of the picture.
 - `/api/state?find=` lists only some values.
-- **Changed:** `set`, `undo` and `undoAll` are refused with status 409 when they would change a value that somebody else set.
+- **Changed:** `set`, `undo` and `undoAll` are refused with status 409 when they would change a value that somebody else set. They need `from`, the value that you mean to replace.
+- **Changed:** `unnote` takes the lasting number of a note, `n` in `notes`, and not its place in the list.
 
 ## v0.1.0 - 2026-12-23
 

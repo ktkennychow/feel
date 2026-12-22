@@ -71,7 +71,7 @@ Play the game in the window. Everything you press is listed on the page. Choose 
 
 **Try.** Press `+` for a new version and turn knobs. Your own values stay as they are. Flip between versions while the clip runs, and take the one you like. "Last commit" is always there to compare with. "Hide names" mixes them all up, so that you judge with your eyes only.
 
-**Go back.** Every turn of a knob is one step. Cmd+Z or Ctrl+Z takes it back. The history lists all steps, and you can go back to any of them.
+**Go back.** Every turn of a knob is one step. Cmd+Z or Ctrl+Z takes it back. The history lists the last steps, and you can go back to any of them.
 
 **Tell.** Write what no control can fix into a note. It remembers the moment, the spot you pointed at and the values there. A coworker or an agent can answer it.
 
@@ -96,7 +96,7 @@ After a code change, choose "Rebuild after a code change".
 | `feel-clips.json` | Your clips and notes. The game does not use it. |
 | `feel.versions.json` | Versions you have not taken or dropped yet. It is gone when there are none. The game does not use it. |
 
-All are small, sorted and easy to review. "Copy changes" gives one line for each change, with old value, new value, and file and line, and one for each note. It is ready to paste to a coworker or an agent.
+All are small, sorted and easy to review. Open only one lab on the same files. "Copy changes" gives one line for each change, with old value, new value, and file and line, and one for each note. It is ready to paste to a coworker or an agent.
 
 You can edit `feel.json` by hand while the lab is open. The lab picks the change up within a second and keeps it when it saves its own.
 
@@ -104,7 +104,7 @@ Flags: `-values` and `-clips` choose other files, `-window 640x480` sets the siz
 
 ## For scripts and agents
 
-A coding agent can work in the lab at the same time as you, over HTTP. It offers versions that you flip through and take or drop. It sees your notes and what you point at. What it looks at never moves your picture, and it cannot change a value you have set without saying so. Everything it does has its name on it.
+A coding agent can work in the lab at the same time as you, over HTTP. It offers versions that you flip through and take or drop. It sees your notes and what you point at. What it looks at never moves your picture, and it cannot change a value or a version you have set without saying so. Everything it does has its name on it.
 
 [AGENTS.md](AGENTS.md) lists the commands, the pictures and an example.
 
