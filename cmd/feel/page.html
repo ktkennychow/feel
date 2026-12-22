@@ -95,7 +95,7 @@ pre{margin:0;max-height:240px;overflow:auto;background:var(--panel);border:1px s
 </style>
 <main>
 <header>
-  <div class="row"><button id="live">Play the game</button><span id="clips" class="row"></span><span class="end"><select id="sizes" aria-label="Screen"></select></span></div>
+  <div class="row"><button id="live">Play the game</button><span id="clips" class="row"></span><span class="end"><button id="copy" title="Copy your changes and notes, for a coworker or an agent">Copy changes</button><select id="sizes" aria-label="Screen"></select></span></div>
   <div class="row" id="moments"></div>
   <div class="row" id="transport" style="align-items:flex-end;gap:6px">
     <button id="play" style="width:64px" title="Play or pause (Space)">Pause</button>
@@ -127,7 +127,7 @@ pre{margin:0;max-height:240px;overflow:auto;background:var(--panel);border:1px s
     <div class="row"><input type="text" class="words" id="note" placeholder="Tell a coworker or an agent what to change here" aria-label="Tell a coworker or an agent what to change here"><button id="addnote">Add note</button></div>
     <div id="notes"></div>
   </div>
-  <div class="row" style="margin-top:12px"><input type="text" class="words" id="find" placeholder="Find a value" aria-label="Find a value"><label class="row"><input type="checkbox" id="all"> Show values this clip does not use</label></div>
+  <div class="row" style="margin-top:12px"><input type="text" class="words" id="find" placeholder="Find a value" aria-label="Find a value"><label class="row"><input type="checkbox" id="all"> Show values that are not used here</label></div>
   <div id="knobs"></div>
   <details id="cliptools">
     <summary>Edit clip</summary>
@@ -142,7 +142,7 @@ pre{margin:0;max-height:240px;overflow:auto;background:var(--panel);border:1px s
 </div>
 <aside id="side">
   <h2 id="count">Your changes</h2>
-  <div class="row"><button id="copy">Copy changes</button><button id="undoall">Undo all</button></div>
+  <div class="row"><button id="undoall">Undo all</button></div>
   <p class="dim" id="saved" style="margin:6px 0 0;font-size:12px;overflow-wrap:anywhere"></p>
   <details><summary>As JSON</summary><pre id="out"></pre></details>
   <h2>History</h2>
@@ -289,14 +289,14 @@ function build(asked){
   if(busy||(!asked&&$('.knob:hover')))return;
   const p=st.point,at=p?p.values.map(v=>st.knobs.find(k=>k.key===v.key)).filter(Boolean):[];
   put($('#at'),{hidden:!p});put($('#hint'),{hidden:!!p||st.cur<0||!st.linked});
-  if(p){put($('#attitle'),{textContent:'At this spot'+(p.element?': '+(p.element.label||p.element.id):'')});put($('#atmsg'),{textContent:p.message||(p.done?'':'Still looking…')})}
+  if(p){put($('#attitle'),{textContent:'At this spot'+(p.element?': '+(p.element.label||p.element.id):'')});put($('#atmsg'),{textContent:p.message||(p.done?'':p.values.length?'Looking for values of movement…':'Looking…')})}
   const where=p?[p.x,p.y,p.tick].join():'';
   if(where!==spot){spot=where;glowing='';if(p)scrollTo(0,0)}
   const rest=st.knobs.filter(k=>!at.includes(k));
-  const groups=[['Changes in this clip',k=>isMoment(k)],['On screen all the time',k=>!isMoment(k)&&(k.part>0||st.cur<0)],['Not used in this clip',k=>!isMoment(k)&&!(k.part>0||st.cur<0)]];
+  const groups=[['Changes in this clip',k=>isMoment(k)],[st.cur<0?'Used so far':'On screen all the time',k=>!isMoment(k)&&k.part>0],['Not used here',k=>!k.part]];
   const find=$('#find').value.toLowerCase(),plan=[];
   for(const[title,has]of groups){
-    const ks=rest.filter(k=>has(k)&&(!find||(k.key+' '+words(k.key)).toLowerCase().includes(find))&&($('#all').checked||title!=='Not used in this clip'||find||!same(k.value,k.before)));
+    const ks=rest.filter(k=>has(k)&&(!find||(k.key+' '+words(k.key)).toLowerCase().includes(find))&&($('#all').checked||title!=='Not used here'||find||!same(k.value,k.before)));
     // Sections that only hold colors are long, so they come last.
     const section=k=>k.key.split('.')[0],late=k=>ks.every(o=>section(o)!==section(k)||o.kind==='color');
     if(ks.length){const rank=new Map(ks.map(k=>[k,(late(k)?'1':'0')+k.key]));plan.push([title,ks.sort((a,b)=>rank.get(a)<rank.get(b)?-1:1)])}
@@ -349,22 +349,29 @@ function said(key,v){
   if(kind==='color')return hex(v)+(v[3]<255?` ${Math.round(v[3]/2.55)}% solid`:'');
   return v.length>1?'curve':fmt(v[0]);
 }
-const changed=d=>words(d.key)+(d.to==null?' as yours':d.from==null?' → '+said(d.key,d.to):d.to.length>1&&said(d.key,d.to)==='curve'?', new curve':` ${said(d.key,d.from)} → ${said(d.key,d.to)}`);
+const changed=d=>words(d.key)+(d.to==null?' is not in it any more':d.from==null?' → '+said(d.key,d.to):d.to.length>1&&said(d.key,d.to)==='curve'?', new curve':` ${said(d.key,d.from)} → ${said(d.key,d.to)}`);
 function step(e){
   const c=e.changes,v=e.version,many=c.length===1?changed(c[0]):c.length?c.length+' values':'no changes',on=v?v+': ':'';
   return{try:'New version '+v,take:`Took ${v}: ${many}`,drop:'Dropped '+v,set:on+many,undo:on+many,undoAll:on+'Undid all: '+many,restore:'Went back: '+many,
     back:'Took back: '+(c.length?many:'version '+v),forward:'Did again: '+(c.length?many:'version '+v)}[e.do]||e.do;
 }
 const age=at=>{const s=(Date.now()-Date.parse(at))/1000;return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':Math.floor(s/3600)+' h ago'};
+// rivals lists what can be judged with hidden names. Two that look the same would fool the person.
+function rivals(s){
+  const seen=new Set(),mine=s.share.changes.length?'yours':'before';
+  return['before','yours',...s.versions.map(v=>v.id)].filter(id=>{
+    const c=s.versions.find(v=>v.id===id)?.changes.filter(d=>!d.from||!same(d.from,d.to)),look=c?.length?JSON.stringify(c.map(d=>[d.key,d.to])):id==='before'?id:mine;
+    return!seen.has(look)&&seen.add(look)});
+}
 function versions(s){
-  if(hidden&&!hidden.ids.every(id=>id==='yours'||s.versions.some(v=>v.id===id)))hidden=null;
+  if(hidden&&!hidden.ids.every(id=>id==='yours'||id==='before'||s.versions.some(v=>v.id===id)))hidden=null;
   if(kept&&s.showing!==kept.id)kept=null;
   offered(s);
   const items=hidden?hidden.ids.map((id,i)=>({key:'n'+i,id,text:String(i+1),title:`Show number ${i+1} (key ${i+1})`,on:hidden.ready&&s.showing===id})):[
     {key:'before',id:'before',text:'Last commit',title:'Show the values of the last commit (0)'},
     {key:'yours',id:'yours',text:'Yours',title:'Show your values (1)'},
     ...s.versions.map(v=>({key:'v'+v.id,id:v.id,text:called(v),title:`Show version ${v.id} (key ${v.id}). Double-click to rename.`,version:v,isNew:fresh.has(v.id)})),
-    {key:'+',id:'+',text:'+',title:s.showBefore?'Show yours or a version first':'New version from what you see',off:s.showBefore}];
+    {key:'+',id:'+',text:s.versions.length?'+':'+ New version',title:s.showBefore?'Show yours or a version first':'Copy what you see into a new version, and turn knobs there. Your own values stay as they are.',off:s.showBefore}];
   list($('#versions'),items,x=>x.key,()=>{const b=el('button',{onclick:async()=>{const x=b.item;
       if(x.id!=='+')return show(x.id);
       const made=await send('try');if(made)show(made.version)},
@@ -372,12 +379,12 @@ function versions(s){
     (b,x)=>{b.item=x;put(b,{textContent:x.text,title:x.title,ariaPressed:x.id==='+'?null:String(x.on??s.showing===x.id),ariaLabel:x.id==='+'?x.title:null,disabled:!!x.off});b.classList.toggle('new',!!x.isNew)});
   const v=!hidden&&s.versions.find(v=>v.id===s.showing);
   put($('#verrow'),{hidden:!s.linked});put($('#take'),{hidden:!v});put($('#drop'),{hidden:!v});
-  put($('#undo'),{hidden:!!hidden});put($('#redo'),{hidden:!!hidden});put($('#hide'),{hidden:!!hidden||!s.versions.length});
+  put($('#undo'),{hidden:!!hidden});put($('#redo'),{hidden:!!hidden});put($('#hide'),{hidden:!!hidden||rivals(s).length<2});
   put($('#keep'),{hidden:!hidden,disabled:!(hidden?.ready&&hidden.ids.includes(s.showing))});put($('#reveal'),{hidden:!hidden});
   let why='';
   if(hidden)why='Watch each one, then keep the one you like best.';
   else{
-    if(kept)why=`You kept number ${kept.n}: ${v?called(v):'yours'}. `;
+    if(kept)why=`You kept number ${kept.n}: ${v?called(v):s.showBefore?'the last commit':'yours'}. `;
     if(v){const c=v.changes;why+=['by '+who(v.by),v.why,c.length?c.slice(0,3).map(changed).join(', ')+(c.length>3?`, ${c.length-3} more`:''):'No changes yet. Turn a knob.'].filter(Boolean).join(' · ')}
   }
   put($('#why'),{textContent:why,title:why});put($('#about'),{hidden:!why});
@@ -397,6 +404,7 @@ function notes(s){
 function side(s){
   const n=s.share.changes.length,v=s.versions.find(v=>v.id===s.showing);
   put($('#count'),{textContent:n?`Your changes: ${n}`:'Your changes'});
+  put($('#copy'),{hidden:!s.linked||!!hidden,disabled:!n&&!s.share.notes.length,textContent:Date.now()-copied<1500?'Copied':n?`Copy ${n} change${n>1?'s':''}`:s.share.notes.length?'Copy notes':'Copy changes'});
   put($('#undoall'),{disabled:!n||!!v,title:v?'Show Yours first':'Back to the last commit'});
   put($('#saved'),{textContent:`Saved to ${s.file} as you make them.`});
   put($('#out'),{textContent:JSON.stringify(s.share,null,2)});
@@ -457,7 +465,7 @@ $('#sizes').onchange=e=>{send('size',{n:+e.target.value});e.target.blur()};
 $('#take').onclick=()=>send('take',{text:st.showing});$('#drop').onclick=()=>send('drop',{text:st.showing});
 $('#undo').onclick=()=>send('back');$('#redo').onclick=()=>send('forward');
 $('#hide').onclick=async()=>{
-  const ids=['yours',...st.versions.map(v=>v.id)];
+  const ids=rivals(st);
   for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}
   // No number looks pressed until the first one is on screen, or it would tell which one was there before.
   const mine=hidden={ids,ready:false};kept=null;$('#news').hidden=true;render();
@@ -478,7 +486,15 @@ const addNote=async()=>{
   $('#note').value='';
   if(!await send('note',{text:t,at:p?p.tick:st.pos,...(p&&{on:[p.x,p.y],keys:p.values.slice(0,6).map(v=>v.key)})}))$('#note').value||=t};
 $('#addnote').onclick=addNote;$('#note').onkeydown=e=>{if(e.key==='Enter')addNote()};
-$('#copy').onclick=async e=>{await navigator.clipboard.writeText($('#out').textContent);e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy changes',1500)};
+// report is what a coworker or an agent gets: one line for each change and note, easy to read and to parse.
+function report({game,values_file,changes,notes}){
+  const say=v=>v===null?'the default':Array.isArray(v)?JSON.stringify(v):v;
+  return[`Feel of ${game}, saved in ${values_file}`,...(changes.length?['','Changes since the last commit:']:[]),
+    ...changes.map(c=>`- ${c.key}: ${say(c.from)} -> ${say(c.to)}${c.unit?' '+c.unit:''}${c.where?` (${c.where})`:''}`),...(notes.length?['','Notes:']:[]),
+    ...notes.map(n=>`- ${n.done?'[done] ':''}"${n.text}" (${[`clip "${n.clip}" at ${n.at_seconds} s`,n.on&&'spot '+n.on,...(n.keys||[])].filter(Boolean).join(', ')})${n.reply?` ${n.reply_by}: "${n.reply}"`:''}`)].join('\n')+'\n';
+}
+let copied=0;
+$('#copy').onclick=async()=>{await navigator.clipboard.writeText(report(st.share));copied=Date.now();side(st)};
 // A button that was clicked with the mouse would take Space and Enter from the keys below.
 document.addEventListener('click',e=>{if(e.detail)e.target.closest('button')?.blur()});
 document.onkeydown=e=>{
