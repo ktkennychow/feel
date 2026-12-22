@@ -172,7 +172,7 @@ func (l *lab) state(find string) map[string]any {
 		}
 		versions = append(versions, versionState{v, changes})
 	}
-	history := slices.DeleteFunc(append([]*entry{}, l.log...), func(e *entry) bool { return e.Do == "note" || e.Do == "unnote" || e.Do == "answer" || e.Do == "point" })
+	history := slices.DeleteFunc(append([]*entry{}, l.log...), func(e *entry) bool { return !step(e.Do) && e.Do != "back" && e.Do != "forward" })
 	m := map[string]any{
 		"showing": cmp.Or(l.showing, "yours"), "versions": versions, "last": l.settled(), "history": history[max(0, len(history)-40):],
 		"game": l.pkg, "knobs": rows, "clips": names, "cur": l.cur, "sizes": sizes, "size": l.size, "run": l.run, "speed": l.speed,
@@ -267,7 +267,7 @@ func (l *lab) do(r request) error {
 	case "set", "undo":
 		return l.setValue(r)
 	case "undoAll":
-		return l.undoAll(r.by)
+		return l.undoAll(r.by, r.Version)
 	case "try":
 		return l.try(r)
 	case "take", "drop":
@@ -276,6 +276,9 @@ func (l *lab) do(r request) error {
 		v := l.version(r.Version)
 		if v == nil {
 			return fmt.Errorf("there is no version %q", r.Version)
+		}
+		if err := l.protectVersion(r.by, v); err != nil {
+			return err
 		}
 		v.Name, v.Why = cmp.Or(strings.TrimSpace(r.Text), v.Name), cmp.Or(strings.TrimSpace(r.Why), v.Why)
 		l.made = v.ID
@@ -371,6 +374,7 @@ func (l *lab) do(r request) error {
 // edit handles the commands that work on the open clip.
 func (l *lab) edit(c *clip, r request) error {
 	i := int(r.N)
+	e := entry{By: r.by, Do: r.Op, Clip: c.Name}
 	switch r.Op {
 	case "seek":
 		l.abandon()
@@ -385,11 +389,13 @@ func (l *lab) edit(c *clip, r request) error {
 	case "rename":
 		if name := strings.TrimSpace(r.Text); name != "" && name != c.Name {
 			c.Name = uniqueName(l.clips, name)
+			e.Text = c.Name
 		}
 	case "delete":
 		l.clips = slices.Delete(l.clips, l.cur, l.cur+1)
 		l.open(playing)
 	}
+	l.logged(e)
 	l.saveClips()
 	return nil
 }
@@ -406,7 +412,8 @@ func (l *lab) annotate(r request) error {
 	if n < 0 || n >= len(l.clips) {
 		return fmt.Errorf("there is no clip %d", n)
 	}
-	c, i, t := l.clips[n], int(r.N), strings.TrimSpace(r.Text)
+	c, t := l.clips[n], strings.TrimSpace(r.Text)
+	i := slices.IndexFunc(c.Notes, func(n note) bool { return n.N == int(r.N) })
 	e := entry{By: r.by, Do: r.Op, Clip: c.Name}
 	var tick int
 	switch r.Op {
@@ -435,16 +442,22 @@ func (l *lab) annotate(r request) error {
 			return nil
 		}
 		at := math.Round(float64(tick)/float64(l.tps())*100) / 100
-		c.Notes = append(c.Notes, note{At: at, Text: t, By: r.by, On: on, Keys: r.Keys})
+		c.Notes = append(c.Notes, note{N: c.nextNote(), At: at, Text: t, By: r.by, On: on, Keys: r.Keys})
+		i = len(c.Notes) - 1
+		e.On, e.Keys, e.Note = on, r.Keys, c.Notes[i].N
 	case "answer":
-		if i < 0 || i >= len(c.Notes) || t == "" {
+		if i < 0 || t == "" {
 			return errors.New("an answer needs n, the number of a note, and text")
 		}
 		c.Notes[i].Reply, c.Notes[i].ReplyBy, c.Notes[i].Done = t, r.by, true
+		e.Note = c.Notes[i].N
 		tick = int(math.Round(c.Notes[i].At * float64(l.tps())))
 	case "unnote":
-		if i < 0 || i >= len(c.Notes) {
-			return nil
+		if i < 0 {
+			return fmt.Errorf("there is no note %d in this clip", int(r.N))
+		}
+		if by := cmp.Or(c.Notes[i].By, person); r.by != person && r.by != by {
+			return held(called(by) + " wrote this note. Answer it instead.")
 		}
 		t, tick = c.Notes[i].Text, int(math.Round(c.Notes[i].At*float64(l.tps())))
 		c.Notes = slices.Delete(c.Notes, i, i+1)
@@ -586,7 +599,8 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 				if !q.Has("after") {
 					events = events[:0]
 				}
-				done = !q.Has("after") || len(events) > 0 || time.Now().After(until)
+				// A number from before a restart will not come up again soon.
+				done = !q.Has("after") || after > l.seq || len(events) > 0 || time.Now().After(until)
 				b, _ = json.Marshal(map[string]any{"last": last, "events": events})
 			})
 			if done {

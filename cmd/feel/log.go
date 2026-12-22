@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,6 +45,7 @@ type entry struct {
 	// What somebody pointed at, and the values behind it.
 	On      []float64 `json:"on,omitempty"`
 	Element string    `json:"element,omitempty"`
+	Note    int       `json:"note,omitempty"` // number of the note
 	Keys    []string  `json:"keys,omitempty"`
 
 	ver     *version // ids are used again, so the version itself is kept
@@ -52,6 +54,7 @@ type entry struct {
 	after   map[string]values.Value // the person's values after it
 	taken   bool                    // taken back
 	redo    bool                    // can be done again
+	told    bool                    // a waiter may have heard of it
 }
 
 // yours reports whether the entry changed the person's values, not a version.
@@ -67,7 +70,7 @@ func sender(header string) string {
 	switch name := []rune(strings.TrimSpace(header)); string(name) {
 	case "page":
 		return person
-	case "", "1":
+	case "", "1", person, "file":
 		return "agent"
 	default:
 		return string(name[:min(len(name), 40)])
@@ -159,10 +162,10 @@ func (l *lab) turned(by string, v *version, turn string, d delta) {
 			if time.Since(e.updated) >= quiet {
 				// Whoever waits may have seen the old end of this step.
 				l.seq++
-				e.N = l.seq
+				e.N, e.told = l.seq, true
 			}
 			e.Changes[0].To, e.updated, e.after = d.To, time.Now(), maps.Clone(l.tuned)
-			if same(e.Changes[0].From, d.To, d.color) {
+			if !e.told && same(e.Changes[0].From, d.To, d.color) {
 				l.log = l.log[:n-1]
 			}
 			return
@@ -191,7 +194,8 @@ func (l *lab) owner(owners map[string]string, key string) string {
 		return who
 	}
 	k, _ := l.knob(key)
-	if !same(l.nums(l.tuned, key), l.nums(l.before, key), k.Kind == "color") {
+	// Somebody tuned what is in the file, even when it is committed.
+	if _, ok := l.tuned[key]; ok || !same(l.nums(l.tuned, key), l.nums(l.before, key), k.Kind == "color") {
 		return "file"
 	}
 	return ""
@@ -216,14 +220,12 @@ func (l *lab) protect(by string, v *version, d delta, from []float64) error {
 	case by == person:
 		return nil
 	case v != nil:
-		if v.By != person {
-			return nil
-		}
-		who = person
+		who = cmp.Or(l.owners(v)[d.Key], v.Changed, v.By)
 	default:
-		if who = l.owner(l.owners(nil), d.Key); who == "" || who == by {
-			return nil
-		}
+		who = l.owner(l.owners(nil), d.Key)
+	}
+	if who == "" || who == by {
+		return nil
 	}
 	shown := l.current(v, d.Key)
 	if shown == nil {
@@ -258,10 +260,11 @@ func (l *lab) protectAll(by string, changes []delta) error {
 }
 
 func (l *lab) protectVersion(by string, v *version) error {
-	if by == person || v.By != person {
+	who := cmp.Or(v.Changed, v.By)
+	if by == person || who == by {
 		return nil
 	}
-	return held(fmt.Sprintf(`the person made version %s. Make your own with "try".`, v.ID))
+	return held(fmt.Sprintf(`version %s holds work of %s. Make your own with "try".`, v.ID, called(who)))
 }
 
 // setValue runs set and undo, on the version or values that r names.
@@ -294,12 +297,15 @@ func (l *lab) setValue(r request) error {
 	}
 	if v != nil {
 		l.made = v.ID
-	} else if l.showing == "before" {
+	} else if l.showing == "before" && r.by == person {
 		l.showing = ""
 		l.push()
 	}
 	if !changed {
 		return nil
+	}
+	if v != nil && r.by != v.By {
+		v.Changed = r.by
 	}
 	l.write(v, []delta{d})
 	if r.Op == "set" {
@@ -310,8 +316,11 @@ func (l *lab) setValue(r request) error {
 	return nil
 }
 
-func (l *lab) undoAll(by string) error {
-	e := entry{By: by, Do: "undoAll", ver: l.version(l.showing)}
+func (l *lab) undoAll(by, id string) error {
+	e := entry{By: by, Do: "undoAll", ver: l.version(cmp.Or(id, l.showing))}
+	if e.ver == nil && id != "" && id != "yours" {
+		return fmt.Errorf("there is no version %q", id)
+	}
 	if v := e.ver; v != nil {
 		if err := l.protectVersion(by, v); err != nil {
 			return err
@@ -327,7 +336,10 @@ func (l *lab) undoAll(by string) error {
 			return err
 		}
 		keys := l.changeable()
-		l.showing, l.tuned = "", maps.Clone(l.before)
+		l.tuned = maps.Clone(l.before)
+		if by == person {
+			l.showing = ""
+		}
 		l.edited(keys...)
 	}
 	if len(e.Changes) > 0 {
@@ -350,7 +362,10 @@ func (l *lab) restore(by string, n int) error {
 	if err := l.protectAll(by, changes); err != nil {
 		return err
 	}
-	l.showing, l.tuned = "", maps.Clone(then)
+	l.tuned = maps.Clone(then)
+	if by == person {
+		l.showing = ""
+	}
 	for _, d := range changes {
 		l.edited(d.Key)
 	}
@@ -387,6 +402,9 @@ func (l *lab) travel(by string, back bool) error {
 			return err
 		}
 	case s.Do == "try", s.Do == "take", s.Do == "drop":
+		if err := l.protectVersion(by, s.ver); err != nil {
+			return err
+		}
 		l.remove(s.ver)
 	}
 	v := s.ver
@@ -409,9 +427,14 @@ func (l *lab) travel(by string, back bool) error {
 		}
 	}
 	s.taken, s.redo = back, back
-	l.showing = ""
+	if by == person {
+		l.showing = ""
+	}
 	if v != nil && slices.Contains(l.versions, v) {
-		l.showing, l.made = v.ID, v.ID
+		l.made = v.ID
+		if by == person {
+			l.showing = v.ID
+		}
 	}
 	l.write(v, apply)
 	l.push()

@@ -64,7 +64,9 @@ func TestVersionChangesNothingUntilItIsTaken(t *testing.T) {
 
 func TestBackTakesBackOnlyYourOwnSteps(t *testing.T) {
 	l := tunedLab(t)
-	must(t, l, "codex", set("a.x", 2))
+	first := set("a.x", 2)
+	first.From = []float64{1}
+	must(t, l, "codex", first)
 	must(t, l, person, set("a.x", 3))
 	must(t, l, "codex", request{Op: "back"})
 	if x(l) != 3 || !strings.Contains(l.message, "a.x") {
@@ -168,5 +170,115 @@ func TestVersionsFileRoundTrip(t *testing.T) {
 	l.sync()
 	if got, err := loadVersions(path); got != nil || err != nil {
 		t.Fatalf("after the last drop: %v (%v)", got, err)
+	}
+}
+
+// refused fails the test unless the command is held back to protect somebody.
+func refused(t *testing.T, l *lab, by string, r request) {
+	t.Helper()
+	r.by = by
+	if err := l.do(r); !errors.As(err, new(held)) {
+		t.Errorf("%s %s by %s was not refused: %v", r.Op, r.Key, by, err)
+	}
+}
+
+func TestVersionThatThePersonTunedIsTheirs(t *testing.T) {
+	l := tunedLab(t)
+	must(t, l, "claude", request{Op: "try", Values: map[string][]float64{"a.x": {5}}})
+	on := set("a.x", 9)
+	on.Version = "A"
+	must(t, l, person, on)
+	refused(t, l, "claude", request{Op: "drop", Text: "A"})
+	refused(t, l, "claude", request{Op: "back"})
+	refused(t, l, "claude", request{Op: "name", Version: "A", Text: "Mine"})
+	refused(t, l, "claude", request{Op: "undoAll", Version: "A"})
+	on.Value = []float64{2}
+	refused(t, l, "claude", on)
+	if v := l.version("A"); v == nil || v.Values["a.x"].Nums[0] != 9 {
+		t.Fatalf("the person's turn is gone: %v", v)
+	}
+}
+
+func TestValuesInTheFileAreProtectedAfterARestart(t *testing.T) {
+	l := tunedLab(t) // a.x is in the file, and nobody has changed anything yet
+	refused(t, l, "claude", set("a.x", 3))
+	ok := set("a.x", 3)
+	ok.From = []float64{1}
+	must(t, l, "claude", ok)
+}
+
+func TestOnlyThePersonMovesTheScreen(t *testing.T) {
+	l := tunedLab(t)
+	l.knobs = append(l.knobs, wire.Knob{Key: "a.z", Kind: "number", Def: []float64{0}})
+	for _, name := range []string{"one", "two", "three"} {
+		must(t, l, "claude", request{Op: "try", Text: name, Values: map[string][]float64{"a.z": {5}}})
+	}
+	must(t, l, person, request{Op: "show", Text: "B"})
+	must(t, l, "claude", request{Op: "back"})
+	must(t, l, "claude", request{Op: "undoAll", Version: "A"})
+	must(t, l, "claude", request{Op: "take", Text: "A"})
+	yours := set("a.z", 2)
+	yours.Version = "yours"
+	must(t, l, "claude", yours)
+	if l.showing != "B" || len(l.version("B").Values) != 1 {
+		t.Fatalf("showing %q with %v", l.showing, l.version("B"))
+	}
+}
+
+func TestVersionComesBackOnce(t *testing.T) {
+	l := tunedLab(t)
+	must(t, l, "claude", request{Op: "try", Values: map[string][]float64{"a.x": {5}}})
+	must(t, l, person, request{Op: "take", Text: "A"})
+	must(t, l, "claude", request{Op: "back"})
+	must(t, l, person, request{Op: "back"})
+	must(t, l, "claude", request{Op: "forward"})
+	if len(l.versions) != 1 {
+		t.Fatalf("%d versions", len(l.versions))
+	}
+	must(t, l, person, request{Op: "drop", Text: "A"})
+	must(t, l, "claude", request{Op: "try"})
+	if l.made != "B" {
+		t.Errorf("letter %s was used again", l.made)
+	}
+}
+
+func TestWaiterHearsThatATurnWentBack(t *testing.T) {
+	l := tunedLab(t)
+	turn := set("a.x", 3)
+	turn.Turn = "t"
+	must(t, l, person, turn)
+	settle(l)
+	last, _ := l.news(0, "claude")
+	turn.Value = []float64{1}
+	must(t, l, person, turn)
+	settle(l)
+	if _, events := l.news(last, "claude"); len(events) != 1 || events[0].Changes[0].To[0] != 1 {
+		t.Fatalf("events %v", events)
+	}
+}
+
+func TestNotesKeepTheirNumber(t *testing.T) {
+	l := tunedLab(t)
+	l.clips = []*clip{{Name: "c", End: 60}}
+	n, at := 0, 10
+	for _, text := range []string{"first", "second"} {
+		must(t, l, person, request{Op: "note", Text: text, Clip: &n, At: &at, Keys: []string{"a.x"}})
+	}
+	if e := l.log[len(l.log)-1]; e.Note != 2 || len(e.Keys) != 1 {
+		t.Errorf("the event says note %d with %v", e.Note, e.Keys)
+	}
+	refused(t, l, "claude", request{Op: "unnote", Clip: &n, N: 1})
+	must(t, l, person, request{Op: "unnote", Clip: &n, N: 1})
+	must(t, l, "claude", request{Op: "answer", Clip: &n, N: 2, Text: "done"})
+	if got := l.clips[0].Notes; len(got) != 1 || got[0].Text != "second" || !got[0].Done {
+		t.Fatalf("notes %+v", got)
+	}
+}
+
+func TestNobodyElseIsCalledThePerson(t *testing.T) {
+	for _, name := range []string{"person", "file"} {
+		if got := sender(name); got != "agent" {
+			t.Errorf("sender(%q) = %q", name, got)
+		}
 	}
 }

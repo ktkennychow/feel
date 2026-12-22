@@ -78,6 +78,8 @@ type lab struct {
 	unsaved        bool   // a version changed and is not saved yet
 	versionedAt    time.Time
 	versionTrouble string
+	versionsOnDisk string
+	letters        int // how many letters were given to versions
 
 	log  []*entry
 	seq  int    // number of the newest entry

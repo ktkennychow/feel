@@ -56,7 +56,7 @@ func TestClipDropsPointerMovesNothingDependsOn(t *testing.T) {
 func TestClipFileRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "clips.json")
 	want := []*clip{
-		{Name: "Shuffle", Size: "Desktop", Start: 10, End: 60, Notes: []note{{At: 0.5, Text: "too slow"}}, Events: press(12, "btn:shuffle")},
+		{Name: "Shuffle", Size: "Desktop", Start: 10, End: 60, Notes: []note{{N: 1, At: 0.5, Text: "too slow"}}, Events: press(12, "btn:shuffle")},
 		{Name: "Idle", Size: "Desktop", End: 5},
 	}
 	if err := os.WriteFile(path, formatClips(want), 0o644); err != nil {

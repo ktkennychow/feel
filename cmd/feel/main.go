@@ -84,6 +84,13 @@ func runLab(pkg, valuesFile, clipsFile, addr string, hidden bool) error {
 	if l.versions, err = loadVersions(versionsPath(l.valuesPath)); err != nil {
 		return err
 	}
+	if n := len(l.versions); n > 0 {
+		b, err := os.ReadFile(versionsPath(l.valuesPath))
+		if err != nil {
+			return err
+		}
+		l.versionsOnDisk, l.letters = string(b), int(l.versions[n-1].ID[0]-'A')+1
+	}
 	if l.clips, err = loadClips(l.clipPath); err != nil {
 		return err
 	}

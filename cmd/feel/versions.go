@@ -17,11 +17,13 @@ import (
 
 // version is a set of changes on top of the person's values.
 type version struct {
-	ID     string                  `json:"id"`
-	Name   string                  `json:"name"`
-	Why    string                  `json:"why,omitempty"`
-	By     string                  `json:"by"`
-	Values map[string]values.Value `json:"-"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Why  string `json:"why,omitempty"`
+	By   string `json:"by"`
+	// Changed is who else set a value in it, so that nobody throws that away.
+	Changed string                  `json:"changed_by,omitempty"`
+	Values  map[string]values.Value `json:"-"`
 }
 
 // savedVersion is a version as the file holds it, with values as in feel.json.
@@ -66,22 +68,30 @@ func formatVersions(versions []*version) []byte {
 	return append(b, '\n')
 }
 
-// saveVersions writes the versions, unless someone left the file broken.
+// saveVersions writes the versions, unless someone else wrote the file since.
 func (l *lab) saveVersions() {
 	path := versionsPath(l.valuesPath)
-	_, err := loadVersions(path)
-	if err == nil {
-		if len(l.versions) > 0 {
-			err = os.WriteFile(path, formatVersions(l.versions), 0o644)
-		} else if err = os.Remove(path); errors.Is(err, fs.ErrNotExist) {
-			err = nil
-		}
+	var b []byte
+	if len(l.versions) > 0 {
+		b = formatVersions(l.versions)
+	}
+	now, err := os.ReadFile(path)
+	switch {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+	case string(now) != l.versionsOnDisk:
+		err = fmt.Errorf("%s was changed outside this lab, so your versions are not saved. Start the lab again to read it", rel(path))
+	case b != nil:
+		err = os.WriteFile(path, b, 0o644)
+	case now != nil:
+		err = os.Remove(path)
+	default:
+		err = nil
 	}
 	if err != nil {
 		l.versionTrouble, l.versionedAt = err.Error(), time.Now()
 		return
 	}
-	l.versionTrouble, l.unsaved = "", false
+	l.versionTrouble, l.unsaved, l.versionsOnDisk = "", false, string(b)
 }
 
 // versionsChanged saves the versions soon and shows the game what changed.
@@ -102,15 +112,19 @@ func (l *lab) version(id string) *version {
 
 // add keeps the id of a version that comes back, if nothing else took it.
 func (l *lab) add(v *version) error {
+	if slices.Contains(l.versions, v) {
+		return nil
+	}
 	if v.ID == "" || l.version(v.ID) != nil {
-		id := 'A'
-		for l.version(string(id)) != nil {
-			id++
-		}
-		if id > 'Z' {
+		if len(l.versions) == 26 {
 			return errors.New("there are 26 versions already: drop some first")
 		}
-		v.ID = string(id)
+		// A letter that was just in use would mean two things in the history.
+		for v.ID = ""; v.ID == ""; l.letters++ {
+			if id := string(rune('A' + l.letters%26)); l.version(id) == nil {
+				v.ID = id
+			}
+		}
 	}
 	l.versions = append(l.versions, v)
 	slices.SortFunc(l.versions, func(a, b *version) int { return cmp.Compare(a.ID, b.ID) })
@@ -191,7 +205,9 @@ func (l *lab) finish(r request) error {
 		if err := l.protectAll(r.by, e.Changes); err != nil {
 			return err
 		}
-		l.showing = ""
+		if r.by == person {
+			l.showing = ""
+		}
 		l.write(nil, e.Changes)
 	} else {
 		for _, d := range v.contents() {

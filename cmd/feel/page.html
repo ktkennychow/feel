@@ -159,7 +159,7 @@ let cancel=null, glowing='', spot='', hidden=null, kept=null;
 // While a drag waits its turn, its next step takes its place, so that the game never falls behind the hand.
 let queue=Promise.resolve(),last={};
 const send=(op,x={})=>{
-  const drag=op==='set'||op==='seek'?op+x.key:'';
+  const drag=op==='set'||op==='seek'?op+x.key+x.version:'';
   if(drag&&last.drag===drag){last.x=x;return last.sent}
   const mine=last={drag,x};
   return mine.sent=queue=queue.then(async()=>{
@@ -177,7 +177,10 @@ const put=(e,p)=>{for(const i in p)if(e[i]!==p[i])e[i]=p[i]};
 const list=(box,items,id,make,fill)=>{const old=box.kids||new Map();box.kids=new Map(items.map(x=>[id(x),old.get(id(x))||make()]));
   for(const e of old.values())if(![...box.kids.values()].includes(e))e.remove();
   items.forEach((x,i)=>{const e=box.kids.get(id(x));fill(e,x);if(box.children[i]!==e)box.insertBefore(e,box.children[i]||null)})};
-const uid=()=>Math.random().toString(36).slice(2);
+const shownNow=()=>st.showing==='before'?'yours':st.showing;
+// A turn belongs to what was on screen when it began, even if somebody removes that before it ends.
+let aims={};
+const uid=()=>{const id=Math.random().toString(36).slice(2);aims={[id]:shownNow()};return id};
 
 const presets={Even:[0,0,1,1],'Soft both ends':[.37,0,.63,1],'Fast then settle':[.25,1,.5,1],'Past and back':[.34,1.56,.64,1],'Slow start':[.5,0,.75,0]};
 const mk=(t,a={},...c)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const i in a)e.setAttribute(i,a[i]);e.append(...c);return e};
@@ -248,8 +251,8 @@ function dial(key,label,g,unit,set,undo,face){
 }
 function row(k){
   // The glow would hide the very change that the hand is making.
-  const label=words(k.key.slice(k.key.indexOf('.')+1)),set=(v,turn)=>{glow('');waits[k.key]=(waits[k.key]||0)+1;send('set',{key:k.key,value:v,turn}).then(()=>{waits[k.key]--;edited[k.key]=Date.now()})};
-  const revert=()=>{if(!card.classList.contains('changed'))return;send('undo',{key:k.key}).then(()=>edited[k.key]=0)};
+  const label=words(k.key.slice(k.key.indexOf('.')+1)),set=(v,turn)=>{glow('');waits[k.key]=(waits[k.key]||0)+1;send('set',{key:k.key,value:v,turn,version:aims[turn]||shownNow()}).then(()=>{waits[k.key]--;edited[k.key]=Date.now()})};
+  const revert=()=>{if(!card.classList.contains('changed'))return;send('undo',{key:k.key,version:shownNow()}).then(()=>edited[k.key]=0)};
   const name=el('b',{className:'name',textContent:label,title:k.key+'\n'+k.where}),was=el('span',{className:'was'});
   const undo=el('button',{className:'undo',textContent:'↺',ariaLabel:'Undo '+label,onclick:revert}),card=el('div',{className:'knob'});
   let show;
@@ -379,6 +382,7 @@ function versions(s){
     (b,x)=>{b.item=x;put(b,{textContent:x.text,title:x.title,ariaPressed:x.id==='+'?null:String(x.on??s.showing===x.id),ariaLabel:x.id==='+'?x.title:null,disabled:!!x.off});b.classList.toggle('new',!!x.isNew)});
   const v=!hidden&&s.versions.find(v=>v.id===s.showing);
   put($('#verrow'),{hidden:!s.linked});put($('#take'),{hidden:!v});put($('#drop'),{hidden:!v});
+  if(hidden)put($('#copy'),{hidden:true});
   put($('#undo'),{hidden:!!hidden});put($('#redo'),{hidden:!!hidden});put($('#hide'),{hidden:!!hidden||rivals(s).length<2});
   put($('#keep'),{hidden:!hidden,disabled:!(hidden?.ready&&hidden.ids.includes(s.showing))});put($('#reveal'),{hidden:!hidden});
   let why='';
@@ -398,13 +402,13 @@ function notes(s){
     el('div',{className:'row'},
       el('button',{className:'small',textContent:`${n.at_seconds} s`,title:'Go to this moment',onclick:()=>send('seek',{n:Math.round(n.at_seconds*st.tps)})}),
       el('span',{className:'grow',textContent:(n.done?'✓ ':'')+n.text+(n.by&&n.by!=='person'?' · '+n.by:'')}),
-      el('button',{className:'small',textContent:'Remove',onclick:()=>send('unnote',{n:i})})),
+      el('button',{className:'small',textContent:'Remove',onclick:()=>send('unnote',{n:n.n})})),
     ...(n.reply?[el('p',{textContent:`${who(n.reply_by)}: ${n.reply}`})]:[]))));
 }
 function side(s){
   const n=s.share.changes.length,v=s.versions.find(v=>v.id===s.showing);
   put($('#count'),{textContent:n?`Your changes: ${n}`:'Your changes'});
-  put($('#copy'),{hidden:!s.linked||!!hidden,disabled:!n&&!s.share.notes.length,textContent:Date.now()-copied<1500?'Copied':n?`Copy ${n} change${n>1?'s':''}`:s.share.notes.length?'Copy notes':'Copy changes'});
+  put($('#copy'),{hidden:!s.linked,disabled:!n&&!s.share.notes.length,textContent:Date.now()-copied<1500?'Copied':n?`Copy ${n} change${n>1?'s':''}`:s.share.notes.length?'Copy notes':'Copy changes'});
   put($('#undoall'),{disabled:!n||!!v,title:v?'Show Yours first':'Back to the last commit'});
   put($('#saved'),{textContent:`Saved to ${s.file} as you make them.`});
   put($('#out'),{textContent:JSON.stringify(s.share,null,2)});
@@ -513,6 +517,7 @@ document.onkeydown=e=>{
   else if(st.cur>=0&&key==='ArrowLeft'&&t.type!=='range')$('#back').click();
   else if(st.cur>=0&&key==='ArrowRight'&&t.type!=='range')$('#fwd').click();
   else if(hidden)return;
+  else if(key==='Escape'){if(st.point)send('point')}
   else if(key==='0')show('before');
   else if(key==='1')show('yours');
   else if(key==='Enter'){if(!$('#take').hidden)$('#take').click()}

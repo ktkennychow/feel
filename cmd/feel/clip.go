@@ -31,6 +31,7 @@ type event struct {
 }
 
 type note struct {
+	N       int       `json:"n,omitempty"` // its number in the clip
 	At      float64   `json:"at_seconds"`
 	Text    string    `json:"text"`
 	By      string    `json:"by,omitempty"`
@@ -52,6 +53,14 @@ type clip struct {
 	Events []event `json:"events"`
 }
 
+func (c *clip) nextNote() int {
+	n := 0
+	for _, o := range c.Notes {
+		n = max(n, o.N)
+	}
+	return n + 1
+}
+
 func loadClips(path string) ([]*clip, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -67,6 +76,11 @@ func loadClips(path string) ([]*clip, error) {
 	for _, c := range clips {
 		if c == nil || c.Start < 0 || c.End <= c.Start {
 			return nil, fmt.Errorf("%s: a clip must end after it starts", path)
+		}
+		for i := range c.Notes {
+			if c.Notes[i].N == 0 { // from a file of an older lab
+				c.Notes[i].N = c.nextNote()
+			}
 		}
 	}
 	return clips, nil
