@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/ktkennychow/feel/internal/values"
+	"github.com/ktkennychow/feel/internal/wire"
 )
 
 //go:embed page.html
@@ -28,10 +31,10 @@ var page []byte
 // change is one tuned value, with what a coworker needs to find it.
 type change struct {
 	Key   string `json:"key"`
-	From  any    `json:"from"`
+	From  any    `json:"from"` // null for a default the game has not read yet
 	To    any    `json:"to"`
 	Unit  string `json:"unit,omitempty"`
-	Where string `json:"where"`
+	Where string `json:"where,omitempty"`
 }
 
 type sharedNote struct {
@@ -51,13 +54,12 @@ type share struct {
 // share sums up what changed since the last commit.
 func (l *lab) share() share {
 	s := share{Game: l.pkg, Values: rel(l.valuesPath), Clips: rel(l.clipPath), Changes: []change{}, Notes: []sharedNote{}}
-	for _, k := range l.knobs {
-		from, to := valueOr(l.before, k), valueOr(l.tuned, k)
-		if !slices.Equal(from.Nums, to.Nums) {
-			s.Changes = append(s.Changes, change{k.Key, from.Plain(), to.Plain(), k.Unit, rel(k.Where)})
+	for _, key := range l.changeable() {
+		k, _ := l.knob(key)
+		if from, to := l.plain(l.before, key), l.plain(l.tuned, key); !reflect.DeepEqual(from, to) {
+			s.Changes = append(s.Changes, change{key, from, to, k.Unit, rel(k.Where)})
 		}
 	}
-	slices.SortFunc(s.Changes, func(a, b change) int { return strings.Compare(a.Key, b.Key) })
 	for _, c := range l.clips {
 		for _, n := range c.Notes {
 			s.Notes = append(s.Notes, sharedNote{c.Name, c.Size, n})
@@ -66,7 +68,30 @@ func (l *lab) share() share {
 	return s
 }
 
-func valueOr(m map[string]values.Value, k knob) values.Value {
+// changeable returns every key that is tuned now or was in the last commit.
+func (l *lab) changeable() []string {
+	return slices.Compact(slices.Sorted(func(yield func(string) bool) {
+		for _, m := range []map[string]values.Value{l.before, l.tuned} {
+			for key := range m {
+				if !yield(key) {
+					return
+				}
+			}
+		}
+	}))
+}
+
+func (l *lab) plain(m map[string]values.Value, key string) any {
+	if k, err := l.knob(key); err == nil {
+		return valueOr(m, k).Plain()
+	}
+	if v, ok := m[key]; ok {
+		return v.Plain()
+	}
+	return nil
+}
+
+func valueOr(m map[string]values.Value, k wire.Knob) values.Value {
 	if v, ok := m[k.Key]; ok && len(v.Nums) == len(k.Def) {
 		return v
 	}
@@ -85,14 +110,14 @@ func rel(path string) string {
 // state is everything the page shows.
 func (l *lab) state() map[string]any {
 	type row struct {
-		knob
+		wire.Knob
 		Value  []float64 `json:"value"`
 		Before []float64 `json:"before"`
 		Part   float64   `json:"part"` // how much of the clip uses it
 	}
 	rows := make([]row, 0, len(l.knobs))
 	for _, k := range l.knobs {
-		r := row{knob: k, Value: valueOr(l.tuned, k).Nums, Before: valueOr(l.before, k).Nums}
+		r := row{Knob: k, Value: valueOr(l.tuned, k).Nums, Before: valueOr(l.before, k).Nums}
 		r.Where = rel(k.Where)
 		if l.ticks > 0 {
 			r.Part = float64(l.used[k.Key]) / float64(l.ticks)
@@ -105,7 +130,7 @@ func (l *lab) state() map[string]any {
 	}
 	m := map[string]any{
 		"game": l.pkg, "knobs": rows, "clips": names, "cur": l.cur, "sizes": sizes, "size": l.size, "run": l.run, "speed": l.speed,
-		"showBefore": l.showBefore, "message": l.message, "missing": l.missing, "ready": l.active != nil,
+		"showBefore": l.showBefore, "message": cmp.Or(l.trouble, l.message), "missing": l.missing, "ready": l.active != nil,
 		"linked": l.active == nil || l.active.link != nil, "pace": l.pace, "tps": l.tps(), "share": l.share(), "file": rel(l.valuesPath),
 	}
 	if l.active != nil {
@@ -143,6 +168,7 @@ type request struct {
 
 func (l *lab) do(r request) error {
 	c, i := l.clip(), int(r.N)
+	l.message = ""
 	switch r.Op {
 	case "play":
 		l.open(playing)
@@ -172,7 +198,7 @@ func (l *lab) do(r request) error {
 		if len(r.Value) != len(k.Def) {
 			return fmt.Errorf("%s needs %d numbers", r.Key, len(k.Def))
 		}
-		l.change(k, r.Value)
+		l.change(k, fit(k, r.Value))
 	case "undo":
 		k, err := l.knob(r.Key)
 		if err != nil {
@@ -180,8 +206,9 @@ func (l *lab) do(r request) error {
 		}
 		l.change(k, valueOr(l.before, k).Nums)
 	case "undoAll":
+		keys := l.changeable()
 		l.tuned = maps.Clone(l.before)
-		l.edited()
+		l.edited(keys...)
 	case "rebuild":
 		l.message = "Building the game…"
 		go func() {
@@ -257,17 +284,39 @@ func (l *lab) edit(c *clip, r request) error {
 	return nil
 }
 
-func (l *lab) change(k knob, nums []float64) {
+// fit keeps a typed value within what the game can use.
+func fit(k wire.Knob, nums []float64) []float64 {
+	nums = slices.Clone(nums)
+	for i, n := range nums {
+		switch {
+		case k.Kind == "color":
+			nums[i] = min(max(n, 0), 255)
+		case k.Kind == "curve" && i%2 == 0:
+			nums[i] = min(max(n, 0), 1)
+		case len(k.Limits) == 2:
+			nums[i] = min(max(n, k.Limits[0]), k.Limits[1])
+		}
+	}
+	return nums
+}
+
+func (l *lab) change(k wire.Knob, nums []float64) {
 	if slices.Equal(nums, k.Def) {
 		delete(l.tuned, k.Key)
 	} else {
 		l.tuned[k.Key] = values.Value{Nums: nums, Color: k.Kind == "color"}
 	}
-	l.edited()
+	l.edited(k.Key)
 }
 
-func (l *lab) edited() {
-	l.showBefore, l.dirtyAt = false, time.Now()
+func (l *lab) edited(keys ...string) {
+	if l.edits == nil {
+		l.edits = map[string]bool{}
+	}
+	for _, key := range keys {
+		l.edits[key] = true
+	}
+	l.showBefore, l.editedAt = false, time.Now()
 	l.push()
 }
 
@@ -298,9 +347,10 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("GET /api/frame.png", func(w http.ResponseWriter, _ *http.Request) {
-		call(func() { l.want = true })
+		shot := make(chan []byte, 1)
+		call(func() { l.shots = append(l.shots, shot) })
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(<-l.shot)
+		_, _ = w.Write(<-shot)
 	})
 	mux.HandleFunc("POST /api/do", func(w http.ResponseWriter, r *http.Request) {
 		// Other sites cannot send this header, so they cannot drive the lab.

@@ -91,3 +91,13 @@ func BenchmarkNum(b *testing.B) {
 		Num("tile.radius", 1)
 	}
 }
+
+func TestTunedNumberStaysWithinItsLimits(t *testing.T) {
+	load(t, `{"sound": {"pitch": 0, "volume": 9}}`)
+	if got := Num("sound.pitch", 1, 0.5, 2); got != 0.5 {
+		t.Errorf("pitch = %v, want the lower limit 0.5", got)
+	}
+	if got := Num("sound.volume", 1, 0, 2); got != 2 {
+		t.Errorf("volume = %v, want the upper limit 2", got)
+	}
+}

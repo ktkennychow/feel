@@ -27,7 +27,10 @@ func Parse(data []byte) (map[string]Value, error) {
 	out := map[string]Value{}
 	for section, entries := range file {
 		for name, raw := range entries {
-			key := section + "." + name
+			key := section
+			if name != "" {
+				key += "." + name
+			}
 			v, err := parseValue(raw)
 			if err != nil {
 				return nil, fmt.Errorf("feel.json: %s: %w", key, err)

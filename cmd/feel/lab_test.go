@@ -2,11 +2,13 @@ package main
 
 import (
 	"math"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 
-	"os"
+	"github.com/ktkennychow/feel/internal/values"
+	"github.com/ktkennychow/feel/internal/wire"
 )
 
 func press(tick int, on string) []event {
@@ -14,8 +16,8 @@ func press(tick int, on string) []event {
 }
 
 func TestPointerStaysOnItsElementAtAnotherScreenSize(t *testing.T) {
-	wide := screen{W: 2560, H: 1440, Elements: []element{{ID: "panel", W: 2560, H: 1440}, {ID: "shuffle", X: 1600, Y: 1300, W: 80, H: 80}}}
-	tall := screen{W: 804, H: 1748, Elements: []element{{ID: "shuffle", X: 600, Y: 1200, W: 200, H: 100}}}
+	wide := screen{W: 2560, H: 1440, Elements: []wire.Element{{ID: "panel", W: 2560, H: 1440}, {ID: "shuffle", X: 1600, Y: 1300, W: 80, H: 80}}}
+	tall := screen{W: 804, H: 1748, Elements: []wire.Element{{ID: "shuffle", X: 600, Y: 1200, W: 200, H: 100}}}
 
 	e := wide.locate(820, 660, 1280, 720)
 	if e.On != "shuffle" {
@@ -67,5 +69,86 @@ func TestClipFileRoundTrip(t *testing.T) {
 	want[1].Events = []event{}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// labWith returns a lab whose file on disk is already in sync.
+func labWith(t *testing.T, file string) *lab {
+	t.Helper()
+	l := &lab{valuesPath: filepath.Join(t.TempDir(), "feel.json"), onDisk: file, before: map[string]values.Value{}}
+	var err error
+	if l.tuned, err = values.Parse([]byte(file)); err != nil {
+		t.Fatal(err)
+	}
+	write(t, l, file)
+	return l
+}
+
+func write(t *testing.T, l *lab, file string) {
+	t.Helper()
+	if err := os.WriteFile(l.valuesPath, []byte(file), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (l *lab) saveNow() {
+	l.editedAt = l.editedAt.Add(-1e9)
+	l.sync()
+}
+
+func TestSavingKeepsWhatSomeoneElseWroteToTheFile(t *testing.T) {
+	l := labWith(t, `{"a": {"x": 1, "y": 1, "z": 1}}`)
+	l.change(wire.Knob{Key: "a.x", Def: []float64{0}}, []float64{5})
+	l.change(wire.Knob{Key: "a.z", Def: []float64{0}}, []float64{0})
+	write(t, l, `{"a": {"x": 1, "y": 7, "z": 1}, "b": {"x": 2}}`)
+	l.saveNow()
+
+	b, _ := os.ReadFile(l.valuesPath)
+	got, err := values.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]values.Value{"a.x": {Nums: []float64{5}}, "a.y": {Nums: []float64{7}}, "b.x": {Nums: []float64{2}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("saved %v, want %v", got, want)
+	}
+}
+
+func TestSavingWaitsUntilABrokenFileIsRepaired(t *testing.T) {
+	l := labWith(t, `{}`)
+	l.change(wire.Knob{Key: "a.x", Def: []float64{0}}, []float64{5})
+	write(t, l, `{"b": {`)
+	l.saveNow()
+	if b, _ := os.ReadFile(l.valuesPath); string(b) != `{"b": {` || l.trouble == "" {
+		t.Fatalf("file is %q and trouble is %q, want the file as it was and a message", b, l.trouble)
+	}
+	write(t, l, `{"b": {"x": 2}}`)
+	l.saveNow()
+	if len(l.tuned) != 2 || l.trouble != "" || len(l.edits) != 0 {
+		t.Fatalf("tuned %v, trouble %q, unsaved %v after the repair", l.tuned, l.trouble, l.edits)
+	}
+}
+
+func TestShareIncludesChangesTheGameHasNotReadYet(t *testing.T) {
+	l := labWith(t, `{"a": {"x": 1}}`)
+	want := []change{{Key: "a.x", To: 1.0}}
+	if got := l.share().Changes; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestTypedValueIsKeptWithinWhatTheGameCanUse(t *testing.T) {
+	for _, c := range []struct {
+		k        wire.Knob
+		in, want []float64
+	}{
+		{wire.Knob{Kind: "number", Limits: []float64{0.5, 2}}, []float64{0}, []float64{0.5}},
+		{wire.Knob{Kind: "number"}, []float64{-40}, []float64{-40}},
+		{wire.Knob{Kind: "color"}, []float64{300, -1, 9, 255}, []float64{255, 0, 9, 255}},
+		{wire.Knob{Kind: "curve"}, []float64{-1, -1, 2, 2}, []float64{0, -1, 1, 2}},
+	} {
+		if got := fit(c.k, c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s %v became %v, want %v", c.k.Kind, c.in, got, c.want)
+		}
 	}
 }

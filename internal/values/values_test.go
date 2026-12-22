@@ -33,3 +33,13 @@ func TestFormatOfNothingIsAnEmptyObject(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestKeyWithoutASectionSurvivesTheFile(t *testing.T) {
+	vals, err := Parse(Format(map[string]Value{"gravity": {Nums: []float64{5}}, "gravity.up": {Nums: []float64{3}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vals) != 2 || vals["gravity"].Nums[0] != 5 || vals["gravity.up"].Nums[0] != 3 {
+		t.Errorf("got %v", vals)
+	}
+}

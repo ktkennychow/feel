@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,23 +16,12 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/exp/vmhost"
+
+	"github.com/ktkennychow/feel/internal/wire"
 )
 
-// element is something the player can press, in the coordinates the game draws in.
-type element struct {
-	ID    string  `json:"id"`
-	Label string  `json:"label"`
-	X     float64 `json:"x"`
-	Y     float64 `json:"y"`
-	W     float64 `json:"w"`
-	H     float64 `json:"h"`
-}
-
-type screen struct {
-	W        int       `json:"w"`
-	H        int       `json:"h"`
-	Elements []element `json:"elements"`
-}
+// screen is what the game said is on its screen.
+type screen wire.Screen
 
 // place returns how the game's screen sits in a window: its scale and offset.
 func (s screen) place(w, h float64) (k, ox, oy float64) {
@@ -76,36 +66,11 @@ func (s screen) label(id string) string {
 	return id
 }
 
-// knob is one value the game reads through the feel package.
-type knob struct {
-	Key    string    `json:"key"`
-	Kind   string    `json:"kind"`
-	Unit   string    `json:"unit,omitempty"`
-	Def    []float64 `json:"def"`
-	Limits []float64 `json:"limits,omitempty"`
-	Where  string    `json:"where"`
-}
-
-type action struct {
-	Name string `json:"name"`
-	Tick int    `json:"tick"`
-}
-
-type fromGame struct {
-	Knobs   []knob         `json:"knobs"`
-	Used    map[string]int `json:"used"`
-	Ticks   int            `json:"ticks"`
-	Actions []action       `json:"actions"`
-	Split   int            `json:"split"`
-	Clock   bool           `json:"clock"`
-	Screen  *screen        `json:"screen"`
-}
-
 // guest is one run of the game, driven tick by tick.
 type guest struct {
 	gen   int
 	cmd   *exec.Cmd
-	dir   string
+	gone  chan struct{} // closed when the process has ended
 	sess  *vmhost.GuestSession
 	link  net.Conn // nil when the game does not use the feel package
 	img   *ebiten.Image
@@ -123,6 +88,7 @@ type guest struct {
 	slowed  bool // some tick was cut, so the game's own tick count is off
 	clock   bool // the game takes its time from feel.Step, so ticks can be cut
 	drawn   int  // the tick last drawn while getting ready
+	fresh   bool // draw ran in this Update
 	drawing bool // a frame of the part before the clip is on its way
 	looking bool // the game was asked where its elements are
 	looked  bool // screen is up to date for this tick
@@ -132,16 +98,16 @@ type guest struct {
 	screen  screen
 
 	mu    sync.Mutex
-	inbox []fromGame
+	inbox []wire.FromGame
 }
 
-func (g *guest) tell(m map[string]any) {
+func (g *guest) tell(m wire.FromLab) {
 	if g.link != nil {
 		_ = json.NewEncoder(g.link).Encode(m)
 	}
 }
 
-func (g *guest) receive() []fromGame {
+func (g *guest) receive() []wire.FromGame {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	in := g.inbox
@@ -151,7 +117,7 @@ func (g *guest) receive() []fromGame {
 
 // startGuest runs the game in a new process. It gets an empty home folder, so
 // every run starts the same and none touches the player's real save.
-func startGuest(bin, dir string, first map[string]any) (_ *guest, err error) {
+func startGuest(ctx context.Context, bin, dir string, first wire.FromLab) (_ *guest, err error) {
 	dir, err = os.MkdirTemp(dir, "")
 	if err != nil {
 		return nil, err
@@ -179,18 +145,24 @@ func startGuest(bin, dir string, first map[string]any) (_ *guest, err error) {
 		return nil, err
 	}
 
-	g := &guest{dir: dir, split: 1, asked: 1, players: map[*vmhost.GuestAudioStream]*audio.Player{}}
-	g.cmd = exec.Command(bin)
+	g := &guest{gone: make(chan struct{}), split: 1, asked: 1, players: map[*vmhost.GuestAudioStream]*audio.Player{}}
+	g.cmd = exec.CommandContext(ctx, bin)
 	g.cmd.Env = append(os.Environ(), "HOME="+dir, "XDG_CONFIG_HOME="+dir, "AppData="+dir,
 		"EBITENGINE_VM_ENDPOINT="+endpoint, "FEEL_SOCK="+filepath.Join(dir, "f"))
 	g.cmd.Stderr = os.Stderr
 	if err := g.cmd.Start(); err != nil {
 		return nil, err
 	}
+	go func() {
+		_ = g.cmd.Wait()
+		_ = vm.Close() // stops waiting for a game that ended at once
+		_ = os.RemoveAll(dir)
+		close(g.gone)
+	}()
 	defer func() {
 		if err != nil {
 			_ = g.cmd.Process.Kill()
-			_ = g.cmd.Wait()
+			<-g.gone
 		}
 	}()
 
@@ -227,9 +199,9 @@ func startGuest(bin, dir string, first map[string]any) (_ *guest, err error) {
 
 func (g *guest) listen() {
 	in := bufio.NewScanner(g.link)
-	in.Buffer(nil, 1<<20)
+	in.Buffer(nil, 1<<24)
 	for in.Scan() {
-		var m fromGame
+		var m wire.FromGame
 		if json.Unmarshal(in.Bytes(), &m) == nil {
 			g.mu.Lock()
 			g.inbox = append(g.inbox, m)
@@ -307,7 +279,7 @@ func (g *guest) feed(events []event, missing func(id string)) bool {
 func (g *guest) look() {
 	if g.link != nil && !g.looking {
 		g.looking = true
-		g.tell(map[string]any{"look": true})
+		g.tell(wire.FromLab{Look: true})
 	}
 	g.looked = g.looked || g.link == nil
 }
@@ -329,6 +301,7 @@ func (g *guest) draw() {
 	if g.sess.WaitFrame() {
 		g.sess.CompositeFrame()
 	}
+	g.fresh = true
 }
 
 // stop ends the run. It must be called from the lab's Update.
@@ -340,10 +313,5 @@ func (g *guest) stop() {
 	if g.link != nil {
 		_ = g.link.Close()
 	}
-	go func() {
-		late := time.AfterFunc(2*time.Second, func() { _ = g.cmd.Process.Kill() })
-		_ = g.cmd.Wait()
-		late.Stop()
-		_ = os.RemoveAll(g.dir)
-	}()
+	time.AfterFunc(2*time.Second, func() { _ = g.cmd.Process.Kill() })
 }

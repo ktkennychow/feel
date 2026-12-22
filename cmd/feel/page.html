@@ -32,6 +32,8 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--dim);font-weight:600}
 .was{color:var(--hot);font-size:12px}
 .small{padding:2px 8px;min-height:28px;font-size:12px}
 .dim{color:var(--dim)}
+/* Fixed, so that controls do not move under the pointer when it appears. */
+.slow{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 .msg{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--hot)}
 .marks{position:relative;height:16px;margin:0 8px;font-size:11px;color:var(--dim)}
 .marks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
@@ -60,6 +62,7 @@ textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-
     <button id="a">Before</button><button id="b">Now</button>
   </div>
   <div id="msg" class="msg" role="status" hidden></div>
+  <div id="slow" class="slow" role="status" hidden>This computer is busy, so some pictures come late. That stutter is not part of the game.</div>
 </header>
 <div id="cliptools">
   <div class="row">
@@ -166,12 +169,19 @@ async function poll(){
   try{st=await(await fetch('/api/state')).json();render()}catch(e){if(e instanceof TypeError&&/fetch|load/i.test(e.message)){$('#msg').hidden=false;$('#msg').textContent='The lab is closed. Start it again to go on.'}else console.error(e)}
   asking=false;
 }
+let paces=[];
+function stutters(p){
+  if(paces.length&&p.frames<paces.at(-1).frames)paces=[];
+  paces.push({...p,at:Date.now()});paces=paces.filter(x=>Date.now()-x.at<4000);
+  return p.late-paces[0].late>5;
+}
 function render(){
   const s=st,live=s.cur<0,sec=n=>(n/s.tps).toFixed(2),shown=s.cur+(s.clips[s.cur]||'');
   if(shown!==clipShown){clipShown=shown;$('#name').value=s.clips[s.cur]||''}
   if(Object.keys(rows).length&&!s.knobs.length){rows={};layout=''}
   const text=error||s.message||(s.missing?`This clip presses "${s.missing}", which is not on this screen. It was recorded on ${s.recorded}.`:'');
   $('#msg').hidden=!text;$('#msg').textContent=text;
+  $('#slow').hidden=!stutters(s.pace);
   $('#live').setAttribute('aria-pressed',live);
   sync($('#clips'),s.clips.length,i=>el('button',{onclick:()=>send('open',{n:i})})).forEach((b,i)=>{b.textContent=s.clips[i];b.setAttribute('aria-pressed',i===s.cur)});
   sync($('#sizes'),s.sizes.length,i=>el('button',{onclick:()=>send('size',{n:i})})).forEach((b,i)=>{b.textContent=s.sizes[i].name;b.setAttribute('aria-pressed',i===s.size)});

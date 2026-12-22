@@ -16,7 +16,7 @@ loud := feel.Num("sounds.shuffleVolume", 1, 0, 2)     // any number, here from 0
 x := from + (to-from)*feel.Ease("shuffle.slideCurve", elapsed/slide, feel.EaseInOut)
 ```
 
-There is nothing to register. The lab finds the value the first time the game reads it, together with its file and line.
+There is nothing to register. The lab finds the value the first time the game reads it, together with its file and line. When you give a lowest and highest value, a tuned value never leaves that range, not even when someone edits the file by hand. Use them for a number the game divides by.
 
 **2. Load the tuned values.** Start with a file that holds `{}`.
 
@@ -72,9 +72,19 @@ Every step is optional. A game that does nothing at all can still be played, rec
 | `feel.json` | Values that differ from the defaults in the code. The game ships with it. |
 | `feel-clips.json` | Your clips and notes. The game does not use it. |
 
-Both are small, sorted and easy to review. "Copy changes" gives a summary with old value, new value, and file and line, ready to paste to a coworker or an agent.
+Both are small, sorted and easy to review. "Copy changes" gives a summary with old value, new value, and file and line, ready to paste to a coworker or an agent. An old value of `null` stands for the default in the code, which the lab knows only after the game has read the value once.
+
+You can edit `feel.json` by hand while the lab is open. The lab picks the change up within a second and keeps it when it saves its own.
 
 Flags: `-values` and `-clips` choose other files, `-window 640x480` sets the size of the Desktop screen, `-addr` moves the page.
+
+## For scripts and agents
+
+The page uses three addresses, and a script can use them too:
+
+- `GET /api/state`: everything the page shows. `pace` counts the pictures shown since the clip opened, and how many came late.
+- `GET /api/frame.png`: the picture on screen now.
+- `POST /api/do` with an `X-Feel: 1` header: one command, such as `{"op":"set","key":"tile.radius","value":[12]}`, `{"op":"open","n":0}` or `{"op":"seek","n":30}`. All commands are in `cmd/feel/server.go`.
 
 ## Good to know
 

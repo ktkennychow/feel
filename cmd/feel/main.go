@@ -11,10 +11,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -56,7 +58,10 @@ func main() {
 }
 
 func runLab(pkg, valuesFile, clipsFile, addr string, hidden bool) error {
-	l := &lab{pkg: pkg, cmds: make(chan func(), 64), spawned: make(chan started, 8), shot: make(chan []byte, 1), speed: 1}
+	l := &lab{pkg: pkg, cmds: make(chan func(), 64), spawned: make(chan started, 1), speed: 1}
+	var endGames context.CancelFunc
+	l.ctx, endGames = context.WithCancel(context.Background())
+	defer endGames()
 	l.valuesPath, _ = filepath.Abs(valuesFile)
 	l.clipPath, _ = filepath.Abs(clipsFile)
 	b, err := os.ReadFile(l.valuesPath)
@@ -70,7 +75,7 @@ func runLab(pkg, valuesFile, clipsFile, addr string, hidden bool) error {
 	if l.tuned, err = values.Parse(b); err != nil {
 		return err
 	}
-	l.before = committed(l.valuesPath, b)
+	l.before = maps.Clone(l.tuned)
 	if l.clips, err = loadClips(l.clipPath); err != nil {
 		return err
 	}
@@ -101,28 +106,31 @@ func runLab(pkg, valuesFile, clipsFile, addr string, hidden bool) error {
 	l.open(playing)
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	go func() { <-stop; l.cmds <- func() { l.closing = true } }()
+	go func() {
+		<-stop
+		signal.Stop(stop) // a second Ctrl-C ends the lab at once
+		l.cmds <- func() { l.closing = true }
+	}()
 
 	err = ebiten.RunGame(l)
-	if !l.dirtyAt.IsZero() {
-		l.dirtyAt = l.dirtyAt.Add(-time.Second)
-		l.sync()
-	}
+	l.editedAt = time.Time{}
+	l.sync()
+	endGames()
+	l.games.Wait()
 	return err
 }
 
 // committed returns the values of the last commit, so that the page can show
-// what changed since. Outside git it falls back to the file as it is now.
-func committed(path string, now []byte) map[string]values.Value {
+// what changed since. It reports false when the file is not in git.
+func committed(path string) (map[string]values.Value, bool) {
 	cmd := exec.Command("git", "show", "HEAD:./"+filepath.Base(path))
 	cmd.Dir = filepath.Dir(path)
-	if b, err := cmd.Output(); err == nil {
-		if v, err := values.Parse(b); err == nil {
-			return v
-		}
+	b, err := cmd.Output()
+	if err != nil {
+		return nil, false
 	}
-	v, _ := values.Parse(now)
-	return v
+	v, err := values.Parse(b)
+	return v, err == nil
 }
 
 // build compiles the game so that the lab can drive it.

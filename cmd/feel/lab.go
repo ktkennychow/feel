@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -14,6 +16,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/ktkennychow/feel/internal/values"
+	"github.com/ktkennychow/feel/internal/wire"
 )
 
 // size is a screen the lab can imitate, in the points a game sees.
@@ -58,13 +61,15 @@ type lab struct {
 	spawned chan started
 
 	// Tuned values, by key. before holds those of the last commit.
-	knobs      []knob
+	knobs      []wire.Knob
 	tuned      map[string]values.Value
 	before     map[string]values.Value
 	showBefore bool
 	onDisk     string
-	dirtyAt    time.Time
+	edits      map[string]bool // keys changed here and not saved yet
+	editedAt   time.Time
 	checkedAt  time.Time
+	trouble    string // why the file cannot be read or saved
 
 	clips   []*clip
 	cur     int // index in clips, or playing
@@ -77,6 +82,8 @@ type lab struct {
 	active, warm *guest
 	gen          int
 	spawning     bool
+	ctx          context.Context // ends with the lab, and every game with it
+	games        sync.WaitGroup
 	acc          float64
 	waited       int
 	seek         int // tick to jump to, or -1
@@ -92,8 +99,7 @@ type lab struct {
 	used    map[string]int // in how many of them each value was used
 	pace    pace
 
-	shot chan []byte
-	want bool
+	shots []chan<- []byte // who waits for a picture
 }
 
 type started struct {
@@ -102,7 +108,8 @@ type started struct {
 	err error
 }
 
-// pace counts pictures that came late, to notice when the lab itself stutters.
+// pace counts pictures that came late, so that a stutter of a busy computer is
+// not taken for the game's own.
 type pace struct {
 	Frames int     `json:"frames"`
 	Late   int     `json:"late"`
@@ -137,6 +144,9 @@ func (l *lab) open(i int) {
 	l.retire(&l.active)
 	l.retire(&l.warm)
 	l.spawning = false
+	if v, ok := committed(l.valuesPath); ok {
+		l.before = v
+	}
 	l.fitWindow()
 }
 
@@ -176,7 +186,7 @@ func (l *lab) numbers() map[string][]float64 {
 func (l *lab) push() {
 	for _, g := range []*guest{l.active, l.warm} {
 		if g != nil {
-			g.tell(map[string]any{"set": l.numbers()})
+			g.tell(wire.FromLab{Set: l.numbers()})
 		}
 	}
 }
@@ -188,14 +198,17 @@ func (l *lab) hire() {
 	}
 	l.spawning = true
 	gen, bin, dir := l.gen, l.bin, l.dir
-	first := map[string]any{"set": l.numbers(), "looping": l.cur != playing, "edges": sizes[l.size].Edges}
-	go func() {
-		g, err := startGuest(bin, dir, first)
-		if err != nil {
-			time.Sleep(time.Second)
+	first := wire.FromLab{Set: l.numbers(), Looping: l.cur != playing, Edges: &sizes[l.size].Edges}
+	l.games.Go(func() {
+		g, err := startGuest(l.ctx, bin, dir, first)
+		select {
+		case l.spawned <- started{g, gen, err}:
+		case <-l.ctx.Done():
 		}
-		l.spawned <- started{g, gen, err}
-	}()
+		if err == nil {
+			<-g.gone
+		}
+	})
 }
 
 func (l *lab) welcome() {
@@ -207,11 +220,14 @@ func (l *lab) welcome() {
 			}
 			return
 		}
-		l.spawning = false
 		if s.err != nil {
 			l.message = s.err.Error()
+			time.AfterFunc(time.Second, func() {
+				l.cmds <- func() { l.spawning = l.spawning && s.gen != l.gen }
+			})
 			return
 		}
+		l.spawning = false
 		g, sz, k := s.g, sizes[l.size], ebiten.Monitor().DeviceScaleFactor()
 		g.w, g.h, g.touch = float64(sz.W), float64(sz.H), sz.Touch
 		g.img = ebiten.NewImage(int(g.w*k), int(g.h*k))
@@ -219,7 +235,7 @@ func (l *lab) welcome() {
 			l.message = err.Error()
 		}
 		// Values may have changed while the game was starting.
-		g.tell(map[string]any{"set": l.numbers()})
+		g.tell(wire.FromLab{Set: l.numbers()})
 		l.warm = g
 	default:
 	}
@@ -228,7 +244,7 @@ func (l *lab) welcome() {
 func (l *lab) hear(g *guest) {
 	for _, m := range g.receive() {
 		for _, k := range m.Knobs {
-			if !slices.ContainsFunc(l.knobs, func(o knob) bool { return o.Key == k.Key }) {
+			if !slices.ContainsFunc(l.knobs, func(o wire.Knob) bool { return o.Key == k.Key }) {
 				l.knobs = append(l.knobs, k)
 			}
 		}
@@ -237,7 +253,7 @@ func (l *lab) hear(g *guest) {
 		}
 		g.clock = g.clock || m.Clock
 		if m.Screen != nil {
-			g.screen, g.looking, g.looked = *m.Screen, false, true
+			g.screen, g.looking, g.looked = screen(*m.Screen), false, true
 		}
 		if g != l.active {
 			continue
@@ -302,6 +318,10 @@ func (l *lab) ready() bool {
 			}
 		}
 		if wait {
+			if !g.drawing {
+				// A game that reads pixels waits for this before it goes on.
+				g.sess.CompositeFrame()
+			}
 			if time.Now().After(until) {
 				return false
 			}
@@ -313,11 +333,15 @@ func (l *lab) ready() bool {
 func (l *lab) swap() {
 	l.retire(&l.active)
 	l.active, l.warm = l.warm, nil
-	// Sounds from before the clip should not play in it.
-	l.active.sess.AdvanceTicks(0)
-	l.active.streams = nil
-	l.active.tell(map[string]any{"watch": true})
+	l.active.hush()
+	l.active.tell(wire.FromLab{Watch: true})
 	l.waited, l.acc = 0, 0
+}
+
+// hush forgets the sounds that began in ticks nobody listened to.
+func (g *guest) hush() {
+	g.sess.AdvanceTicks(0)
+	g.streams = nil
 }
 
 // cut asks the game to cut ticks into n parts for slow motion. It reports
@@ -325,7 +349,7 @@ func (l *lab) swap() {
 func (g *guest) cut(n int) bool {
 	if g.sub == 0 && g.asked != n {
 		g.asked = n
-		g.tell(map[string]any{"split": n})
+		g.tell(wire.FromLab{Split: n})
 	}
 	return g.split == g.asked
 }
@@ -372,11 +396,11 @@ func (l *lab) Update() error {
 	g := l.active
 	l.hear(g)
 	if err := g.sess.Err(); err != nil {
+		l.open(l.cur)
 		l.message = "The game stopped: " + err.Error()
 		if errors.Is(err, ebiten.Termination) {
 			l.message = "The game closed itself"
 		}
-		l.open(l.cur)
 		return nil
 	}
 
@@ -400,10 +424,11 @@ func (l *lab) Update() error {
 			l.swap()
 			g = l.active
 		}
-		for g.pos < target && g.cut(1) && l.play(c) {
+		for until := time.Now().Add(10 * time.Millisecond); g.pos < target && g.cut(1) && l.play(c) && time.Now().Before(until); {
 		}
 		if g.pos == target && g.sub == 0 {
 			l.seek = -1
+			g.hush()
 		}
 	case l.run && g.pos >= c.End:
 		if l.waited++; l.waited > rest && ready {
@@ -426,7 +451,11 @@ func (l *lab) Update() error {
 		l.pace.mark()
 	}
 	l.sound(silent)
-	g.sess.AdvanceFrame()
+	if !g.fresh {
+		// No tick ran, but a value may have changed since the last picture.
+		g.sess.AdvanceFrame()
+	}
+	g.fresh = false
 	return nil
 }
 
@@ -555,9 +584,12 @@ func (l *lab) Draw(screen *ebiten.Image) {
 	op.GeoM.Scale(k, k)
 	op.GeoM.Translate(ox, oy)
 	screen.DrawImage(l.active.img, op)
-	if l.want {
-		l.want = false
-		l.shot <- picture(l.active.img)
+	if len(l.shots) > 0 {
+		b := picture(l.active.img)
+		for _, c := range l.shots {
+			c <- b
+		}
+		l.shots = nil
 	}
 }
 
@@ -566,38 +598,54 @@ func (l *lab) Layout(w, h int) (int, int) {
 	return int(float64(w) * s), int(float64(h) * s)
 }
 
-// sync keeps feel.json and the lab the same, in both directions.
+// sync keeps feel.json and the lab the same, in both directions. Someone else
+// may edit the file at any time, so only the keys changed here are written.
 func (l *lab) sync() {
 	now := time.Now()
-	if !l.dirtyAt.IsZero() {
-		if now.Sub(l.dirtyAt) < 300*time.Millisecond {
-			return
-		}
-		l.dirtyAt = time.Time{}
-		b := values.Format(l.tuned)
-		if err := os.WriteFile(l.valuesPath, b, 0o644); err != nil {
-			l.message = err.Error()
-			return
-		}
-		l.onDisk = string(b)
-		return
-	}
-	if now.Sub(l.checkedAt) < time.Second {
+	save := len(l.edits) > 0 && now.Sub(l.editedAt) > 300*time.Millisecond
+	if !save && now.Sub(l.checkedAt) < time.Second {
 		return
 	}
 	l.checkedAt = now
-	b, err := os.ReadFile(l.valuesPath)
-	if err != nil || string(b) == l.onDisk {
+	if err := l.merge(); err != nil {
+		l.trouble, l.editedAt = err.Error(), now
 		return
 	}
-	l.onDisk = string(b)
+	l.trouble = ""
+	if !save {
+		return
+	}
+	b := values.Format(l.tuned)
+	if err := os.WriteFile(l.valuesPath, b, 0o644); err != nil {
+		l.trouble, l.editedAt = err.Error(), now
+		return
+	}
+	l.onDisk, l.edits = string(b), nil
+}
+
+// merge takes over what changed in the file, except for keys changed here.
+func (l *lab) merge() error {
+	b, err := os.ReadFile(l.valuesPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || string(b) == l.onDisk {
+		return err
+	}
 	tuned, err := values.Parse(b)
 	if err != nil {
-		l.message = err.Error()
-		return
+		return err
 	}
-	l.tuned = tuned
+	for key := range l.edits {
+		if v, ok := l.tuned[key]; ok {
+			tuned[key] = v
+		} else {
+			delete(tuned, key)
+		}
+	}
+	l.tuned, l.onDisk = tuned, string(b)
 	l.push()
+	return nil
 }
 
 func (l *lab) saveClips() {
@@ -628,11 +676,11 @@ func (l *lab) press(id string) {
 		event{Tick: at + 5, Kind: "up"})
 }
 
-func (l *lab) knob(key string) (knob, error) {
+func (l *lab) knob(key string) (wire.Knob, error) {
 	for _, k := range l.knobs {
 		if k.Key == key {
 			return k, nil
 		}
 	}
-	return knob{}, fmt.Errorf("no value is called %q", key)
+	return wire.Knob{}, fmt.Errorf("no value is called %q", key)
 }

@@ -73,15 +73,24 @@ func lookup(key string, size int) []float64 {
 }
 
 // Num returns the number tuned for key, or def. Two limits set the lowest and
-// highest value the lab offers. Without them the lab picks a range around def.
+// highest value a tuned number can have. Without them the lab offers a range
+// around def, and any number can be typed.
 func Num(key string, def float64, limits ...float64) float64 {
 	if linked {
 		note(key, "number", "", []float64{def}, limits)
 	}
-	if v := lookup(key, 1); v != nil {
-		return v[0]
+	return number(key, def, limits)
+}
+
+func number(key string, def float64, limits []float64) float64 {
+	v := lookup(key, 1)
+	if v == nil {
+		return def
 	}
-	return def
+	if len(limits) == 2 {
+		return min(max(v[0], limits[0]), limits[1])
+	}
+	return v[0]
 }
 
 // Px is Num for a distance or size. It returns the float32 that Ebitengine's
@@ -90,22 +99,21 @@ func Px(key string, def float64, limits ...float64) float32 {
 	if linked {
 		note(key, "number", "px", []float64{def}, limits)
 	}
-	if v := lookup(key, 1); v != nil {
-		return float32(v[0])
-	}
-	return float32(def)
+	return float32(number(key, def, limits))
 }
 
 // Seconds is Num for the length of an animation or a pause. All of them also
 // follow one shared value, "allMotion.time", which stretches every animation at once.
+// The result is above 0 whenever def is, so it is safe to divide by.
 func Seconds(key string, def float64, limits ...float64) float64 {
 	if linked {
 		note(key, "number", "s", []float64{def}, limits)
 	}
-	if v := lookup(key, 1); v != nil {
-		def = v[0]
+	s := number(key, def, limits)
+	if def > 0 {
+		s = max(s, 0.001)
 	}
-	return def * Num("allMotion.time", 1, 0.25, 4)
+	return s * Num("allMotion.time", 1, 0.25, 4)
 }
 
 // Color returns the color tuned for key, or def.
@@ -175,9 +183,10 @@ func bezier(a, b, s float64) float64 {
 func Version() uint64 { return version.Load() }
 
 // Element reports where something the player can press is on this tick, in the
-// coordinates the game draws in. The id must stay the same when the element
-// moves, because clips press elements by id. Call it every tick, from Update or
-// Draw. Guard it with InLab if finding the elements takes work.
+// coordinates the game draws in. Clips press elements by id, so every element
+// needs its own, and it must stay the same when the element moves. Call it every
+// tick, from Update or Draw. Guard it with InLab if finding the elements takes
+// work.
 func Element(id, label string, x, y, w, h float64) {
 	if linked {
 		element(id, label, x, y, w, h)
@@ -215,7 +224,8 @@ func Seed(seed int64) int64 {
 }
 
 // SafeArea returns the edges of the window that the phone or tablet the lab
-// imitates would cover, such as the notch. They are all 0 outside the lab.
+// imitates would cover, such as the notch. They have the same unit as the window
+// size, and are all 0 outside the lab.
 func SafeArea() (top, bottom, left, right float64) {
 	if linked {
 		return edges[0], edges[1], edges[2], edges[3]

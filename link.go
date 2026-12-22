@@ -8,11 +8,15 @@ import (
 	"net"
 	"os"
 	"runtime"
+	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
+
+	"github.com/ktkennychow/feel/internal/wire"
 )
 
 const linked = true
@@ -21,71 +25,27 @@ var (
 	active, looping bool
 	edges           [4]float64
 
-	split atomic.Int64 // parts the lab cuts each tick into, for slow motion
+	split atomic.Int32 // parts the lab cuts each tick into, for slow motion
 
 	mu       sync.Mutex
 	knobs    = map[string]*knob{}
-	fresh    []*knob
-	actions  []action
+	fresh    []wire.Knob
+	actions  []wire.Action
 	clock    bool
 	stepped  bool
 	watching bool
 	ticks    int   // ticks in which any value was read
 	lastTick int64 // the last of them
 
-	elements    []elem
+	elements    []wire.Element
+	elementAt   = map[string]int{} // index in elements, by id
 	elementTick int64
 )
 
 type knob struct {
-	Key    string    `json:"key"`
-	Kind   string    `json:"kind"`
-	Unit   string    `json:"unit,omitempty"`
-	Def    []float64 `json:"def"`
-	Limits []float64 `json:"limits,omitempty"`
-	Where  string    `json:"where"`
-
+	wire.Knob
 	ticks int   // how many ticks read it since the lab began to watch
 	last  int64 // the last of them
-}
-
-type action struct {
-	Name string `json:"name"`
-	Tick int64  `json:"tick"`
-}
-
-type elem struct {
-	ID    string  `json:"id"`
-	Label string  `json:"label"`
-	X     float64 `json:"x"`
-	Y     float64 `json:"y"`
-	W     float64 `json:"w"`
-	H     float64 `json:"h"`
-}
-
-type screen struct {
-	W        int    `json:"w"`
-	H        int    `json:"h"`
-	Elements []elem `json:"elements"`
-}
-
-type fromLab struct {
-	Set     map[string][]float64 `json:"set"`
-	Split   int64                `json:"split"`
-	Watch   bool                 `json:"watch"`
-	Looping bool                 `json:"looping"`
-	Look    bool                 `json:"look"`
-	Edges   *[4]float64          `json:"edges"`
-}
-
-type toLab struct {
-	Knobs   []*knob        `json:"knobs,omitempty"`
-	Used    map[string]int `json:"used,omitempty"`
-	Ticks   int            `json:"ticks,omitempty"`
-	Actions []action       `json:"actions,omitempty"`
-	Split   int64          `json:"split,omitempty"`
-	Clock   bool           `json:"clock,omitempty"`
-	Screen  *screen        `json:"screen,omitempty"`
 }
 
 // init connects before the game starts, so its first value is already tuned.
@@ -100,9 +60,9 @@ func init() {
 	}
 	in := bufio.NewScanner(conn)
 	in.Buffer(nil, 1<<20)
-	out := make(chan toLab, 64)
+	out := make(chan wire.FromGame, 64)
 	receive := func() bool {
-		var m fromLab
+		var m wire.FromLab
 		if !in.Scan() || json.Unmarshal(in.Bytes(), &m) != nil {
 			return false
 		}
@@ -116,11 +76,11 @@ func init() {
 			store(m.Set)
 		}
 		if m.Split > 0 {
-			split.Store(m.Split)
-			out <- toLab{Split: m.Split}
+			split.Store(int32(m.Split))
+			out <- wire.FromGame{Split: m.Split}
 		}
 		if m.Look {
-			out <- toLab{Screen: look()}
+			out <- wire.FromGame{Screen: look()}
 		}
 		if m.Watch {
 			mu.Lock()
@@ -145,7 +105,7 @@ func init() {
 		enc := json.NewEncoder(conn)
 		every := time.NewTicker(50 * time.Millisecond)
 		for {
-			var m toLab
+			var m wire.FromGame
 			select {
 			case m = <-out:
 			case <-every.C:
@@ -161,10 +121,10 @@ func init() {
 	}()
 }
 
-func collect() toLab {
+func collect() wire.FromGame {
 	mu.Lock()
 	defer mu.Unlock()
-	m := toLab{Knobs: fresh, Actions: actions, Clock: clock}
+	m := wire.FromGame{Knobs: fresh, Actions: actions, Clock: clock}
 	fresh, actions, clock = nil, nil, false
 	if watching && ticks > 0 {
 		m.Used, m.Ticks = map[string]int{}, ticks
@@ -187,14 +147,13 @@ func note(key, kind, unit string, def, limits []float64) {
 	defer mu.Unlock()
 	k := knobs[key]
 	if k == nil {
-		k = &knob{Key: key, Kind: kind, Unit: unit, Def: append([]float64(nil), def...), Limits: append([]float64(nil), limits...)}
+		k = &knob{Knob: wire.Knob{Key: key, Kind: kind, Unit: unit, Def: slices.Clone(def), Limits: slices.Clone(limits)}}
 		// Skip note and the exported function that called it.
 		if _, file, line, ok := runtime.Caller(2); ok {
-			n, _ := json.Marshal(line)
-			k.Where = file + ":" + string(n)
+			k.Where = file + ":" + strconv.Itoa(line)
 		}
 		knobs[key] = k
-		fresh = append(fresh, k)
+		fresh = append(fresh, k.Knob)
 	}
 	t := ebiten.Tick()
 	if t != lastTick {
@@ -208,10 +167,10 @@ func note(key, kind, unit string, def, limits []float64) {
 }
 
 // look lists the elements the last tick reported.
-func look() *screen {
+func look() *wire.Screen {
 	mu.Lock()
 	defer mu.Unlock()
-	s := &screen{}
+	s := &wire.Screen{}
 	s.W, s.H = ebiten.ScreenSize()
 	if ebiten.Tick()-elementTick <= 1 {
 		s.Elements = append(s.Elements, elements...)
@@ -227,8 +186,16 @@ func element(id, label string, x, y, w, h float64) {
 	defer mu.Unlock()
 	if t := ebiten.Tick(); t != elementTick {
 		elements, elementTick = elements[:0], t
+		clear(elementAt)
 	}
-	elements = append(elements, elem{id, label, x, y, w, h})
+	// A paused game draws the same tick again and again.
+	e := wire.Element{ID: id, Label: label, X: x, Y: y, W: w, H: h}
+	if i, ok := elementAt[id]; ok {
+		elements[i] = e
+		return
+	}
+	elementAt[id] = len(elements)
+	elements = append(elements, e)
 }
 
 func act(name string) {
@@ -237,7 +204,7 @@ func act(name string) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	actions = append(actions, action{name, ebiten.Tick()})
+	actions = append(actions, wire.Action{Name: name, Tick: int(ebiten.Tick())})
 }
 
 func step(dt float64) float64 {
