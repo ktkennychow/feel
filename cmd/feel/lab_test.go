@@ -159,3 +159,20 @@ func TestPathInsideALibraryStartsWithItsName(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestCommandsThatCanDoNothingAreRefused(t *testing.T) {
+	g := &guest{w: 100, h: 100, screen: screen{W: 100, H: 100, Elements: []wire.Element{{ID: "shuffle", W: 10, H: 10}}}}
+	open := &lab{cur: 0, clips: []*clip{{Name: "a"}}, active: g}
+	for _, op := range []string{"keep", "moment"} {
+		if err := open.do(request{Op: op}); err == nil {
+			t.Errorf("%s with a clip open was accepted", op)
+		}
+	}
+	play := &lab{cur: playing, active: g}
+	if err := play.do(request{Op: "press", Text: "nothing"}); err == nil {
+		t.Error("a press of a missing element was accepted")
+	}
+	if len(play.typed) != 0 || play.message != "" {
+		t.Errorf("the refused press left %d events and the message %q", len(play.typed), play.message)
+	}
+}

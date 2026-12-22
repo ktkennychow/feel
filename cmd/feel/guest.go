@@ -91,6 +91,9 @@ type guest struct {
 	fresh   bool // draw ran in this Update
 	drawing bool // a frame of the part before the clip is on its way
 	looking bool // the game was asked where its elements are
+	looks   int  // questions about the screen sent
+	answers int  // and answered
+	stale   int  // questions sent before the last tick
 	looked  bool // screen is up to date for this tick
 	lost    bool // the pointer's element is not on this screen
 	held    bool
@@ -279,14 +282,22 @@ func (g *guest) feed(events []event, missing func(id string)) bool {
 func (g *guest) look() {
 	if g.link != nil && !g.looking {
 		g.looking = true
-		g.tell(wire.FromLab{Look: true})
+		g.ask()
 	}
 	g.looked = g.looked || g.link == nil
 }
 
+// ask asks for the screen and returns which question this is. The game
+// answers them in order.
+func (g *guest) ask() int {
+	g.looks++
+	g.tell(wire.FromLab{Look: true})
+	return g.looks
+}
+
 // tick runs one tick, or one part of a tick in slow motion.
 func (g *guest) tick() {
-	g.looked = false
+	g.looked, g.stale = false, g.looks
 	g.slowed = g.slowed || g.split > 1
 	g.sess.AdvanceTicks(1)
 	if g.sub++; g.sub >= g.split {

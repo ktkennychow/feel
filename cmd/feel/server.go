@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"maps"
 	"math"
 	"net"
@@ -17,6 +18,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -169,6 +171,7 @@ type request struct {
 	N     float64   `json:"n"`
 	On    bool      `json:"on"`
 	Text  string    `json:"text"`
+	Now   bool      `json:"now"` // answer without waiting for the effect
 }
 
 func (l *lab) do(r request) error {
@@ -216,11 +219,13 @@ func (l *lab) do(r request) error {
 		l.edited(keys...)
 	case "rebuild":
 		l.message = "Building the game…"
+		l.builds++
 		go func() {
 			bin, err := build(l.pkg, l.dir)
 			l.cmds <- func() {
+				l.built, l.buildErr = l.built+1, ""
 				if err != nil {
-					l.message = err.Error()
+					l.message, l.buildErr = err.Error(), err.Error()
 					return
 				}
 				// Defaults and places in the code may have changed.
@@ -232,18 +237,28 @@ func (l *lab) do(r request) error {
 		if l.cur != playing || l.active == nil {
 			return errors.New("the game is not open to play")
 		}
+		// An earlier press may still bring the element up, and a game that has
+		// not said what is on its screen may still have it.
+		if g := l.active; len(l.typed) == 0 && g.screen.W > 0 || g.link == nil {
+			if _, _, ok := g.screen.find(event{On: r.Text}, g.w, g.h); !ok {
+				return notOnScreen(r.Text)
+			}
+		}
 		l.press(r.Text)
-	case "keep":
-		if l.active != nil {
+	case "keep", "moment":
+		if l.cur != playing {
+			return fmt.Errorf("%s works only while playing", r.Op)
+		}
+		if r.Op == "moment" {
+			if i < 0 || i >= len(l.moments) {
+				return fmt.Errorf("there is no moment %d", i)
+			}
+			m, second := l.moments[i], l.tps()
+			l.keep(m.Name, m.Tick-second/6, m.Tick+second*3/2)
+		} else if l.active != nil {
 			end := l.active.pos
 			l.keep("Clip", end-int(r.N*float64(l.tps())), end)
 		}
-	case "moment":
-		if i < 0 || i >= len(l.moments) {
-			return fmt.Errorf("there is no moment %d", i)
-		}
-		m, second := l.moments[i], l.tps()
-		l.keep(m.Name, m.Tick-second/6, m.Tick+second*3/2)
 	default:
 		if c == nil {
 			return fmt.Errorf("open a clip before %q", r.Op)
@@ -340,6 +355,9 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		l.cmds <- func() { f(); close(done) }
 		<-done
 	}
+	// A film strip moves the clip about, so it takes turns with whatever else
+	// moves it or looks at it.
+	var turn sync.RWMutex
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -352,6 +370,8 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("GET /api/frame.png", func(w http.ResponseWriter, _ *http.Request) {
+		turn.RLock()
+		defer turn.RUnlock()
 		shot := make(chan []byte, 1)
 		call(func() { l.shots = append(l.shots, shot) })
 		w.Header().Set("Content-Type", "image/png")
@@ -364,12 +384,64 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 			return
 		}
 		var req request
-		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req)
-		if err == nil {
-			call(func() { err = l.do(req) })
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
+		turn.RLock()
+		defer turn.RUnlock()
+		var err error
+		var now string
+		var later <-chan result
+		call(func() {
+			if err = l.do(req); err != nil {
+				return
+			}
+			if done := l.effect(req); done != nil && !req.Now {
+				later = l.wait(r.Context(), waiter{done: done, draw: true})
+			} else {
+				now = l.reply()
+			}
+		})
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		res := result{http.StatusOK, now}
+		if later != nil {
+			select {
+			case res = <-later:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		if res.code != http.StatusOK {
+			http.Error(w, res.body, res.code)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, res.body)
+	})
+	mux.HandleFunc("GET /api/strip.png", func(w http.ResponseWriter, r *http.Request) {
+		turn.Lock()
+		defer turn.Unlock()
+		var out []byte
+		var err error
+		var later <-chan result
+		call(func() { later, err = l.filmStrip(r.Context(), r.URL.Query(), &out) })
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		select {
+		case res := <-later:
+			if res.code != http.StatusOK {
+				http.Error(w, res.body, res.code)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(out)
+		case <-r.Context().Done():
 		}
 	})
 	return http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
