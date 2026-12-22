@@ -450,12 +450,14 @@ func (l *lab) travel(by string, back bool) error {
 		}
 	}
 	s.taken, s.redo = back, back
-	if by == person {
+	if s.Do == "drop" && back {
+		l.message = "Version " + v.ID + " is back."
+	} else if by == person {
 		l.showing = ""
 	}
 	if v != nil && slices.Contains(l.versions, v) {
 		l.made = v.ID
-		if by == person {
+		if by == person && s.Do != "drop" {
 			l.showing, l.shownBy = v.ID, person
 		}
 	}

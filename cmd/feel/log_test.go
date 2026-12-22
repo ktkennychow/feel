@@ -330,3 +330,13 @@ func TestVersionOnScreenIsNotTakenAway(t *testing.T) {
 	must(t, l, "claude", request{Op: "show", Text: "A"})
 	must(t, l, "claude", request{Op: "drop", Text: "A"})
 }
+
+func TestDroppedVersionComesBackBesideTheScreen(t *testing.T) {
+	l := tunedLab(t)
+	must(t, l, person, request{Op: "try", Values: map[string][]float64{"a.x": {5}}})
+	must(t, l, person, request{Op: "drop", Text: "A"})
+	must(t, l, person, request{Op: "back"})
+	if l.version("A") == nil || l.showing != "" || l.message != "Version A is back." {
+		t.Fatalf("showing %q, message %q", l.showing, l.message)
+	}
+}
