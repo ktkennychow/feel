@@ -100,7 +100,12 @@ type lab struct {
 	used    map[string]int // in how many of them each value was used
 	pace    pace
 
-	shots []chan<- []byte // who waits for a picture
+	shots    []chan<- []byte // who waits for a picture
+	waiters  []*waiter
+	builds   int // rebuilds asked for
+	built    int // rebuilds that ended
+	buildErr string
+	pressErr string // why the last press was given up
 }
 
 type started struct {
@@ -223,6 +228,7 @@ func (l *lab) welcome() {
 		}
 		if s.err != nil {
 			l.message = s.err.Error()
+			l.fail(l.message)
 			time.AfterFunc(time.Second, func() {
 				l.cmds <- func() { l.spawning = l.spawning && s.gen != l.gen }
 			})
@@ -254,7 +260,10 @@ func (l *lab) hear(g *guest) {
 		}
 		g.clock = g.clock || m.Clock
 		if m.Screen != nil {
-			g.screen, g.looking, g.looked = screen(*m.Screen), false, true
+			g.screen, g.looking = screen(*m.Screen), false
+			g.answers++
+			// An answer to a question from before the last tick is out of date.
+			g.looked = g.looked || g.answers > g.stale
 		}
 		if g != l.active {
 			continue
@@ -371,6 +380,14 @@ func (l *lab) play(c *clip) bool {
 }
 
 func (l *lab) Update() error {
+	err := l.step()
+	if err == nil {
+		l.answer()
+	}
+	return err
+}
+
+func (l *lab) step() error {
 	for len(l.cmds) > 0 {
 		(<-l.cmds)()
 	}
@@ -385,6 +402,7 @@ func (l *lab) Update() error {
 	if l.warm != nil && l.warm.sess.Err() != nil {
 		l.message = "The game stopped: " + l.warm.sess.Err().Error()
 		l.retire(&l.warm)
+		l.fail(l.message)
 	}
 	ready := l.ready()
 	if l.active == nil {
@@ -402,6 +420,7 @@ func (l *lab) Update() error {
 		if errors.Is(err, ebiten.Termination) {
 			l.message = "The game closed itself"
 		}
+		l.fail(l.message)
 		return nil
 	}
 
@@ -492,8 +511,8 @@ func (l *lab) record() {
 		l.typed = l.typed[1:]
 		ex, ey, ok := g.screen.find(e, g.w, g.h)
 		if e.Kind == "move" && !ok {
-			l.message = fmt.Sprintf("%q is not on this screen", e.On)
-			l.typed = nil
+			l.message = notOnScreen(e.On).Error()
+			l.typed, l.pressErr = nil, l.message
 			break
 		}
 		if e.Kind == "down" {
@@ -674,9 +693,12 @@ func (l *lab) keep(name string, start, end int) {
 	l.open(len(l.clips) - 1)
 }
 
+func notOnScreen(id string) error { return fmt.Errorf("%q is not on this screen", id) }
+
 // press presses an element of the game as if the person had.
 func (l *lab) press(id string) {
 	at := l.active.pos + 1
+	l.pressErr = ""
 	if n := len(l.typed); n > 0 {
 		at = l.typed[n-1].Tick + 4
 	}
