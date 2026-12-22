@@ -17,7 +17,7 @@ Run this in the game's module. It keeps running, so put it in the background.
 go tool feel -hidden -addr 127.0.0.1:7931 -values /tmp/try.json -clips /tmp/try-clips.json ./cmd/mygame
 ```
 
-- `-hidden`: no window, page or sound.
+- `-hidden`: no window, page or sound. A screen must still be on while the lab starts. On a Mac, `caffeinate -u -t 5` wakes it. Once the lab runs, the screen may sleep.
 - `-addr`: use your own port. The person's lab may be open on the default, 7788. Send requests to exactly this address. `localhost` is refused.
 - `-values` and `-clips`: the lab writes to these files. When you only want to look or try, give it copies of your own. Without the flags it uses `feel.json` and `feel-clips.json` in the current folder. A game may keep its `feel.json` elsewhere: find the file it embeds. A missing file means the defaults in the code.
 
