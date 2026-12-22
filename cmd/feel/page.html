@@ -8,67 +8,99 @@
 :root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#161517);--panel:light-dark(#fff,#201e21);--line:light-dark(#dcd7ce,#38343a);--ink:light-dark(#211d1a,#ece7e1);--dim:light-dark(#6d665e,#a19a94);--hot:light-dark(#9a5b00,#e6b566);--hotbg:light-dark(#fbefd9,#3a2e1b)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main{max-width:760px;margin:0 auto;padding:0 16px 64px}
-header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 0;margin-bottom:16px;display:grid;gap:10px}
+main{max-width:760px;margin:0 auto;padding:0 16px 96px}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 0;margin-bottom:10px;display:grid;gap:6px;font-size:13px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .grow{flex:1;min-width:0}
 button,input,textarea,select{font:inherit;color:inherit}
-button,select{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:34px;cursor:pointer;max-width:100%}
-button:hover{border-color:var(--dim)}
+button,select,.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:34px;cursor:pointer;max-width:100%}
+header button{min-height:30px;padding:3px 9px}
+button:hover,.btn:hover{border-color:var(--dim)}
+.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 button[aria-pressed=true]{background:var(--hotbg);border-color:var(--hot);color:var(--hot);font-weight:600}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--hot);outline-offset:2px}
-input[type=range]{width:100%;accent-color:var(--hot);height:24px;margin:0;display:block}
-input[type=number]{width:84px;background:transparent;border:1px solid var(--line);border-radius:6px;padding:4px 6px;text-align:right}
-input[type=color]{width:56px;height:30px;padding:2px;background:transparent;border:1px solid var(--line);border-radius:6px}
-input[type=text]{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:34px}
-h2{font-size:15px;margin:24px 0 4px}
-h3{font-size:13px;margin:16px 0 8px;color:var(--dim);font-weight:600}
-.knob{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+/* Buttons that pick one of a set are joined, which also saves width. */
+.seg{display:flex;flex-wrap:wrap;row-gap:4px}
+.seg button{border-radius:0;margin-right:-1px}
+.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
+.seg button[aria-pressed=true]{position:relative}
+input[type=range]{width:100%;accent-color:var(--hot);height:22px;margin:0;display:block}
+input[type=text]{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:34px}
+h2{font-size:14px;margin:18px 0 2px}
+h3{grid-column:1/-1;font-size:12px;margin:8px 0 0;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line)}
+/* One shared set of columns, so that short sections can sit side by side. */
+.grid{display:grid;grid-template-columns:repeat(var(--cols,6),minmax(0,1fr));column-gap:6px}
+.sec{display:grid;grid-template-columns:subgrid;grid-column:span min(var(--n),var(--cols,6));grid-template-rows:auto;grid-auto-rows:max-content;row-gap:6px;align-content:start;padding-bottom:2px}
+.knob{position:relative;min-width:0;height:118px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 2px;display:grid;grid-template-rows:30px 48px 28px;justify-items:center;align-items:center}
 .knob.changed{border-color:var(--hot)}
-.top{display:flex;align-items:center;gap:8px;min-height:32px}
-.top b{font-weight:500;flex:1;min-width:0}
-.unit{color:var(--dim);width:24px}
-.was{color:var(--hot);font-size:12px}
+.name{font-weight:500;font-size:12px;line-height:15px;text-align:center;overflow:hidden;max-height:30px;overflow-wrap:anywhere;padding:0 4px;cursor:default}
+.face{position:relative;display:flex;align-items:center;justify-content:center;width:100%}
+.dial{width:44px;height:44px;flex:none;touch-action:none;cursor:ns-resize;border-radius:50%;user-select:none;-webkit-user-select:none}
+.dial svg{display:block;pointer-events:none;fill:none}
+.arc{stroke:var(--dim)}.changed .arc{stroke:var(--hot)}
+.mark{stroke:var(--ink);visibility:hidden}.changed .mark{visibility:visible}
+/* Out of the flow, so that the knob stays in the middle. */
+.was{position:absolute;left:0;width:30px;white-space:pre-line;text-align:center;font-size:11px;line-height:13px;color:var(--hot)}
+/* On the corner of a color or curve, beside a knob. */
+.undo{visibility:hidden;position:absolute;top:-8px;right:-4px;width:24px;min-height:24px;padding:0;font-size:14px;line-height:1;background:var(--panel);border:1px solid var(--hot);color:var(--hot);border-radius:50%}
+.face .undo{top:12px;right:5px}
+.changed .undo{visibility:visible}
+.value{display:flex;align-items:center;justify-content:center;gap:2px;width:100%;font-size:12px;color:var(--dim)}
+.value input{width:7ch;min-width:0;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:2px 3px;text-align:center;font-size:13px;appearance:textfield}
+.value input::-webkit-inner-spin-button{appearance:none}
+.color .name{padding:0 2px}
+.color .face{gap:4px}
+input[type=color]{width:44px;height:44px;flex:none;padding:3px;cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:8px}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:1px solid var(--line);border-radius:5px}
+input[type=color]::-moz-color-swatch{border:1px solid var(--line);border-radius:5px}
+.color .value{gap:4px;font-size:11px}
+.color .value span{width:50px;text-align:center}
+.color .value input{width:44px;font-size:12px}
+.solid{font-size:10px;fill:var(--dim)}
+.curve{grid-column:span 2;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto;column-gap:8px;padding:3px}
+.curve svg{touch-action:none;background:var(--bg);border-radius:6px}
+.curve .about{display:grid;gap:4px;justify-items:center;width:100%}
+.curve select{width:100%;font-size:12px;padding:2px;min-height:30px}
 .small{padding:2px 8px;min-height:28px;font-size:12px}
 .dim{color:var(--dim)}
-/* Fixed, so that controls do not move under the pointer when it appears. */
-.slow{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
-.msg{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--hot)}
-.marks{position:relative;height:16px;margin:0 8px;font-size:11px;color:var(--dim)}
-.marks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
-svg{touch-action:none;display:block;background:var(--bg);border-radius:8px}
-.curve{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:6px}
+/* Messages float at the bottom, so that no control moves or gets covered when one appears. */
+.toasts{position:fixed;z-index:3;left:12px;right:12px;bottom:12px;display:grid;justify-items:center;gap:6px;pointer-events:none}
+.toasts div{pointer-events:auto;max-width:736px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.toasts .msg{max-height:40vh;overflow:auto;border-color:var(--hot);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--hot)}
+.marks{position:relative;height:13px;margin:0 8px;font-size:11px;line-height:13px;color:var(--dim)}
+.marks span{position:absolute;white-space:nowrap;transform:translateX(-4px)}
+.marks span.late{transform:translateX(calc(4px - 100%))}
 textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px/1.5 ui-monospace,monospace;min-height:160px;resize:vertical}
 [hidden]{display:none!important}
 </style>
 <main>
 <header>
-  <div class="row"><button id="live">Play the game</button><span id="clips" class="row"></span></div>
-  <div class="row" id="sizes"></div>
+  <div class="row"><button id="live">Play the game</button><span id="clips" class="row"></span><span id="sizes" class="seg"></span></div>
   <div class="row" id="moments"></div>
-  <div id="transport">
-    <div class="marks" id="marks"></div>
-    <div class="row">
-      <button id="play" style="width:76px">Pause</button>
-      <button id="back" aria-label="Back one tick">‹</button><button id="fwd" aria-label="Forward one tick">›</button>
-      <input class="grow" type="range" id="time" min="0" max="100" value="0" aria-label="Position in the clip">
-      <span id="clock" class="dim" style="width:92px;text-align:right"></span>
-    </div>
+  <div class="row" id="transport" style="align-items:flex-end;gap:6px">
+    <button id="play" style="width:64px">Pause</button>
+    <button id="back" aria-label="Back one tick">‹</button><button id="fwd" aria-label="Forward one tick">›</button>
+    <div class="grow" style="min-width:100px"><div class="marks" id="marks"></div><input type="range" id="time" min="0" max="100" value="0" aria-label="Position in the clip"></div>
+    <span id="clock" class="dim" style="width:86px;text-align:right;line-height:30px"></span>
   </div>
   <div class="row">
-    <span id="speeds" class="row"></span>
+    <span id="speeds" class="seg"></span>
     <span class="grow"></span>
-    <button id="a">Before</button><button id="b">Now</button>
+    <span class="seg"><button id="a">Before</button><button id="b">Now</button></span>
   </div>
-  <div id="msg" class="msg" role="status" hidden></div>
-  <div id="slow" class="slow" role="status" hidden>This computer is busy, so some pictures come late. That stutter is not part of the game.</div>
 </header>
+<div class="toasts">
+  <div id="msg" class="msg" role="status" hidden></div>
+  <div id="slow" role="status" hidden>This computer is busy, so some pictures come late. That stutter is not part of the game.</div>
+</div>
 <div id="cliptools">
   <div class="row">
     <input type="text" id="name" aria-label="Clip name">
     <button data-op="start" data-n="-6" title="Start 0.1 s earlier">Start −</button><button data-op="start" data-n="6" title="Start 0.1 s later">Start +</button>
     <button data-op="end" data-n="-6" title="End 0.1 s earlier">End −</button><button data-op="end" data-n="6" title="End 0.1 s later">End +</button>
+    <a class="btn" href="/api/strip.png" target="_blank" rel="noopener" title="Pictures of this clip side by side, in a new tab">Film strip</a>
     <button id="delete">Delete clip</button>
   </div>
 </div>
@@ -87,58 +119,97 @@ textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-
 <script>
 const $=s=>document.querySelector(s), el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
 let st=null, rows={}, scrubbing=false, busy=null, edited={}, asking=false, clipShown='', drawnMarks='', error='';
-const send=async(op,x={})=>{try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'1'},body:JSON.stringify({op,...x})});error=r.ok?'':await r.text()}catch{}poll()};
+// Commands go one after another, so that a drag cannot arrive out of order. "now" keeps the server from holding each one.
+let queue=Promise.resolve();
+const send=(op,x={})=>queue=queue.then(async()=>{try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'1'},body:JSON.stringify({op,now:true,...x})});error=r.ok?'':await r.text()}catch{}poll()});
 const fmt=v=>String(Math.round(v*1000)/1000), same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const words=s=>{s=s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[._-]+/g,' ').toLowerCase();return s[0].toUpperCase()+s.slice(1)};
 const hex=v=>'#'+v.slice(0,3).map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');
 const sync=(box,n,make)=>{while(box.children.length>n)box.lastChild.remove();while(box.children.length<n)box.append(make(box.children.length));return[...box.children]};
 
 const presets={Even:[0,0,1,1],'Soft both ends':[.37,0,.63,1],'Fast then settle':[.25,1,.5,1],'Past and back':[.34,1.56,.64,1],'Slow start':[.5,0,.75,0]};
+const mk=(t,a={},...c)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const i in a)e.setAttribute(i,a[i]);e.append(...c);return e};
 function curveEditor(k,set){
-  const S=150,lo=-.45,hi=1.65,X=x=>12+x*(S-24),Y=y=>S-(y-lo)/(hi-lo)*S,ns='http://www.w3.org/2000/svg';
-  const mk=(t,a)=>{const e=document.createElementNS(ns,t);for(const i in a)e.setAttribute(i,a[i]);return e};
+  const S=100,P=10,lo=-.45,hi=1.65,X=x=>P+x*(S-2*P),Y=y=>S-(y-lo)/(hi-lo)*S;
   const svg=mk('svg',{width:S,height:S,viewBox:`0 0 ${S} ${S}`,role:'img','aria-label':words(k.key)});
   for(const y of [0,1])svg.append(mk('line',{x1:0,x2:S,y1:Y(y),y2:Y(y),stroke:'var(--line)'}));
   const was=mk('path',{fill:'none',stroke:'var(--dim)','stroke-dasharray':'3 3',opacity:.7}),line=mk('path',{fill:'none',stroke:'var(--hot)','stroke-width':2.5});
-  const l1=mk('line',{stroke:'var(--dim)'}),l2=mk('line',{stroke:'var(--dim)'}),h=[0,1].map(()=>mk('circle',{r:8,fill:'var(--hot)',style:'cursor:grab'}));
+  const l1=mk('line',{stroke:'var(--dim)'}),l2=mk('line',{stroke:'var(--dim)'}),h=[0,1].map(()=>mk('circle',{r:7,fill:'var(--hot)',style:'cursor:grab'}));
   svg.append(was,l1,l2,line,...h);
+  const pick=el('select',{ariaLabel:words(k.key)+', ready-made shapes',onchange:()=>{const v=presets[pick.value];if(v){draw(v);set(v)}}},el('option',{textContent:'Own shape',value:'',disabled:true}),...Object.keys(presets).map(n=>el('option',{textContent:n})));
   const d=v=>`M${X(0)} ${Y(0)}C${X(v[0])} ${Y(v[1])} ${X(v[2])} ${Y(v[3])} ${X(1)} ${Y(1)}`;
   let cur=k.value;
   const draw=(v,before)=>{cur=v;line.setAttribute('d',d(v));if(before)was.setAttribute('d',d(before));h.forEach((c,i)=>{c.setAttribute('cx',X(v[i*2]));c.setAttribute('cy',Y(v[i*2+1]))});
-    [[l1,0,0],[l2,1,1]].forEach(([l,i,o])=>{l.setAttribute('x1',X(o));l.setAttribute('y1',Y(o));l.setAttribute('x2',X(v[i*2]));l.setAttribute('y2',Y(v[i*2+1]))})};
+    [[l1,0,0],[l2,1,1]].forEach(([l,i,o])=>{l.setAttribute('x1',X(o));l.setAttribute('y1',Y(o));l.setAttribute('x2',X(v[i*2]));l.setAttribute('y2',Y(v[i*2+1]))});
+    const name=Object.keys(presets).find(n=>same(presets[n],v))||'';if(pick.value!==name)pick.value=name};
   h.forEach((c,i)=>{c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);busy=k.key};
     c.onpointermove=e=>{if(busy!==k.key||!c.hasPointerCapture(e.pointerId))return;const r=svg.getBoundingClientRect(),v=[...cur];
-      v[i*2]=Math.round(Math.min(1,Math.max(0,(e.clientX-r.left-12)/(S-24)))*100)/100;v[i*2+1]=Math.round(Math.min(hi,Math.max(lo,lo+(1-(e.clientY-r.top)/S)*(hi-lo)))*100)/100;draw(v);set(v)};
+      v[i*2]=Math.round(Math.min(1,Math.max(0,(e.clientX-r.left-P)/(S-2*P)))*100)/100;v[i*2+1]=Math.round(Math.min(hi,Math.max(lo,lo+(1-(e.clientY-r.top)/S)*(hi-lo)))*100)/100;draw(v);set(v)};
     c.onpointerup=c.onpointercancel=()=>busy=null});
-  const wrap=el('div',{className:'curve'},svg,el('div',{className:'row',style:'flex:1;min-width:200px'},...Object.entries(presets).map(([n,v])=>el('button',{className:'small',textContent:n,onclick:()=>{draw(v);set(v)}}))));
-  return{wrap,draw};
+  return{svg,pick,draw};
 }
-// range picks slider ends around the default when the game sets no limits.
+// range picks knob ends around the default when the game sets no limits.
 function range(k){
   let[lo,hi]=k.limits||[];
   if(hi===undefined){const d=k.def[0];if(d===0)[lo,hi]=k.unit==='px'?[-20,20]:[-1,1];else[lo,hi]=d>0?[0,d*3]:[d*3,0]}
   const step=10**Math.floor(Math.log10((hi-lo)/100));
   return{min:lo,max:+hi.toFixed(6),step};
 }
+// dial is a rotary knob with its number field. It turns through 270 degrees, and 200 px of drag covers the range.
+function dial(key,label,g,unit,set,undo,face){
+  const turn=(e,a)=>e.setAttribute('transform',`rotate(${a} 22 22)`),ring={cx:22,cy:22,r:19,'stroke-width':4,pathLength:360,transform:'rotate(135 22 22)'};
+  const arc=mk('circle',{...ring,class:'arc'}),mark=mk('line',{x1:36,x2:44,y1:22,y2:22,'stroke-width':2,class:'mark'});
+  const tip=face?mk('text',{x:22,y:25.5,'text-anchor':'middle',class:'solid'},face):mk('line',{x1:27,x2:35,y1:22,y2:22,stroke:'var(--ink)','stroke-width':2.5,'stroke-linecap':'round'});
+  const knob=el('div',{className:'dial',tabIndex:0,title:'Drag up or right for more. Hold Shift for fine steps. Double-click to undo.'},
+    mk('svg',{width:44,height:44,viewBox:'0 0 44 44','aria-hidden':true},mk('circle',{...ring,stroke:'var(--line)','stroke-dasharray':'270 360'}),arc,mk('circle',{cx:22,cy:22,r:14,stroke:'var(--line)'}),tip,mark));
+  knob.setAttribute('role','slider');knob.setAttribute('aria-label',label);
+  const num=el('input',{type:'number',step:'any',ariaLabel:label,...(g.limits?{min:g.min,max:g.max}:{})});
+  const part=v=>Math.min(1,Math.max(0,(v-g.min)/(g.max-g.min)));
+  let value=0;
+  const show=(v,before)=>{value=v;
+    arc.setAttribute('stroke-dasharray',`${part(v)*270} 360`);if(!face)turn(tip,135+part(v)*270);
+    if(before!==undefined)turn(mark,135+part(before)*270);
+    knob.setAttribute('aria-valuemin',Math.min(g.min,v));knob.setAttribute('aria-valuemax',Math.max(g.max,v));knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',fmt(v)+(unit?' '+unit:''));
+    if(document.activeElement!==num&&num.value!==fmt(v))num.value=fmt(v)};
+  // A number typed beyond the ends stays reachable until it is turned back.
+  const move=(to,from)=>{const v=+Math.min(Math.max(g.max,from),Math.max(Math.min(g.min,from),to)).toFixed(6);if(v!==value){show(v);set(v)}};
+  let at=null,raw=0,from=0,turning=false;
+  knob.onpointerdown=e=>{if(e.button)return;e.preventDefault();knob.focus({preventScroll:true});knob.setPointerCapture(e.pointerId);at=[e.clientX,e.clientY];raw=from=value;turning=false};
+  knob.onpointermove=e=>{if(!at)return;const d=e.clientX-at[0]-e.clientY+at[1];
+    // A few pixels of slack, so that a double-click does not turn the knob.
+    if(!turning&&Math.abs(d)<3)return;turning=true;busy=key;at=[e.clientX,e.clientY];
+    const step=e.shiftKey?g.step/10:g.step;
+    raw=Math.min(Math.max(g.max,from),Math.max(Math.min(g.min,from),raw+d*(g.max-g.min)/200*(e.shiftKey?.1:1)));
+    move(Math.round(raw/step)*step,from)};
+  knob.onpointerup=knob.onpointercancel=knob.onlostpointercapture=()=>{if(at&&turning)busy=null;at=null};
+  knob.ondblclick=undo;
+  knob.onkeydown=e=>{const one=e.shiftKey?g.step/10:g.step,by={ArrowUp:one,ArrowRight:one,ArrowDown:-one,ArrowLeft:-one,PageUp:one*10,PageDown:-one*10}[e.key];
+    if(by===undefined&&e.key!=='Home'&&e.key!=='End')return;
+    e.preventDefault();e.stopPropagation();move(by===undefined?g[e.key==='Home'?'min':'max']:value+by,value)};
+  num.onchange=()=>{if(num.value!==''){set(+num.value);show(+num.value)}};
+  return{knob,num,show,get value(){return value}};
+}
 function row(k){
   const label=words(k.key.slice(k.key.indexOf('.')+1)),set=v=>{edited[k.key]=Date.now();send('set',{key:k.key,value:v})};
-  const was=el('span',{className:'was'}),undo=el('button',{className:'small',textContent:'Undo',onclick:()=>{edited[k.key]=0;send('undo',{key:k.key})}});
-  const top=el('div',{className:'top'},el('b',{textContent:label,title:k.key+'\n'+k.where}),was,undo),card=el('div',{className:'knob'},top);
+  const revert=()=>{if(!card.classList.contains('changed'))return;edited[k.key]=0;send('undo',{key:k.key})};
+  const name=el('b',{className:'name',textContent:label,title:k.key+'\n'+k.where}),was=el('span',{className:'was'});
+  const undo=el('button',{className:'undo',textContent:'↺',ariaLabel:'Undo '+label,title:'Undo',onclick:revert}),card=el('div',{className:'knob'});
   let show;
-  if(k.kind==='curve'){const c=curveEditor(k,set);card.append(c.wrap);show=c.draw}
+  if(k.kind==='curve'){const c=curveEditor(k,set);card.classList.add('curve');card.append(c.svg,el('div',{className:'about'},name,c.pick,undo));show=c.draw}
   else if(k.kind==='color'){
-    const c=el('input',{type:'color',ariaLabel:label}),a=el('input',{type:'range',min:0,max:255,step:1,ariaLabel:label+', how solid',style:'width:120px'});
-    const go=()=>{busy=k.key;const n=parseInt(c.value.slice(1),16);set([n>>16,n>>8&255,n&255,+a.value])};
-    c.oninput=a.oninput=go;c.onchange=a.onchange=()=>busy=null;
-    top.append(c,el('span',{className:'dim',textContent:'Solid'}),a);show=v=>{c.value=hex(v);a.value=v[3]};
+    const c=el('input',{type:'color',ariaLabel:label,title:label}),code=el('span');
+    const go=a=>{const n=parseInt(c.value.slice(1),16);code.textContent=c.value;set([n>>16,n>>8&255,n&255,a])};
+    const a=dial(k.key,label+', how solid',{min:0,max:255,step:1,limits:true},'',v=>go(Math.round(v)),revert,'Solid');
+    c.oninput=()=>{busy=k.key;go(a.value)};c.onchange=c.onblur=()=>busy=null;
+    card.classList.add('color');
+    card.append(name,el('div',{className:'face'},c,a.knob),el('div',{className:'value'},code,a.num),undo);
+    show=(v,before)=>{c.value=hex(v);code.textContent=c.value;a.show(v[3],before[3])};
   }else{
-    const g=range(k),n=el('input',{type:'number',step:g.step,ariaLabel:label,...(k.limits?{min:g.min,max:g.max}:{})}),r=el('input',{type:'range',...g,ariaLabel:label});
-    r.oninput=()=>{busy=k.key;n.value=r.value;set([+r.value])};r.onchange=()=>busy=null;
-    n.onchange=()=>{if(n.value!=='')set([+n.value])};
-    top.append(n,el('span',{className:'unit',textContent:k.unit||''}));card.append(r);
-    show=v=>{r.value=v[0];if(document.activeElement!==n)n.value=fmt(v[0])};
+    const d=dial(k.key,label,{...range(k),limits:k.limits},k.unit||'',v=>set([v]),revert);
+    card.append(name,el('div',{className:'face'},was,d.knob,undo),el('div',{className:'value'},d.num,...(k.unit?[el('span',{textContent:k.unit})]:[])));
+    show=(v,before)=>d.show(v[0],before[0]);
   }
-  return{card,was,undo,show};
+  return{card,was,show};
 }
 // Values used only in part of a clip belong to what happens in it, so they come
 // first. The rest is on screen all the time.
@@ -159,8 +230,9 @@ function build(){
   const box=$('#knobs'),keep=document.activeElement;box.textContent='';
   if(!plan.length)box.append(el('p',{className:'dim',textContent:st.linked?(st.knobs.length?'No value matches.':'Waiting for the game to use a value…'):'This game does not use the feel package, so there is nothing to tune yet.'}));
   for(const[title,ks]of plan){
-    box.append(el('h2',{textContent:title}));let section='';
-    for(const k of ks){const s=k.key.split('.')[0];if(s!==section){section=s;box.append(el('h3',{textContent:words(s)}))}box.append((rows[k.key]||=row(k)).card)}
+    const grid=el('div',{className:'grid'});box.append(el('h2',{textContent:title}),grid);let section='',sec,n=0;
+    for(const k of ks){const s=k.key.split('.')[0];if(s!==section){section=s;n=0;sec=el('div',{className:'sec'},el('h3',{textContent:words(s)}));grid.append(sec)}
+      sec.append((rows[k.key]||=row(k)).card);sec.style.setProperty('--n',n+=k.kind==='curve'?2:1)}
   }
   if(box.contains(keep))keep.focus({preventScroll:true});
 }
@@ -197,7 +269,7 @@ function render(){
     $('#time').max=s.len;if(!scrubbing)$('#time').value=s.pos;
     $('#clock').textContent=sec(s.pos)+' / '+sec(s.len)+' s';
     const key=JSON.stringify([s.marks,s.len]);
-    if(key!==drawnMarks){drawnMarks=key;$('#marks').replaceChildren(...s.marks.filter(m=>m.tick<=s.len).map(m=>el('span',{textContent:m.name==='Press'?'▾':'▾ '+m.name,style:`left:calc(242px + (100% - 342px)*${m.tick/s.len})`})))}
+    if(key!==drawnMarks){drawnMarks=key;$('#marks').replaceChildren(...s.marks.filter(m=>m.tick<=s.len).map(m=>el('span',{className:m.tick>s.len*.75?'late':'',textContent:m.name==='Press'?'▾':m.tick>s.len*.75?m.name+' ▾':'▾ '+m.name,style:`left:${m.tick/s.len*100}%`})))}
     const notes=s.notes||[],nk=JSON.stringify([s.cur,notes]);
     if($('#notes').dataset.key!==nk){$('#notes').dataset.key=nk;$('#notes').replaceChildren(...notes.map((n,i)=>el('div',{className:'row',style:'margin-top:8px'},el('span',{className:'grow',textContent:`${n.at_seconds} s: ${n.text}`}),el('button',{className:'small',textContent:'Remove',onclick:()=>send('unnote',{n:i})}))))}
   }
@@ -205,8 +277,9 @@ function render(){
   $('#a').setAttribute('aria-pressed',s.showBefore);$('#b').setAttribute('aria-pressed',!s.showBefore);
   build();
   for(const k of s.knobs){const r=rows[k.key];if(!r)continue;const ch=!same(k.value,k.before);
-    r.card.classList.toggle('changed',ch);r.undo.hidden=!ch;r.was.textContent=ch&&k.kind==='number'?'was '+fmt(k.before[0]):'';
-    if(busy!==k.key&&Date.now()-(edited[k.key]||0)>500)r.show(k.value,k.before)}
+    r.card.classList.toggle('changed',ch);const was=ch&&k.kind==='number'?'was\n'+fmt(k.before[0]):'';if(r.was.textContent!==was)r.was.textContent=was;
+    // Draw again only for news, or after the person let go of this value.
+    if(busy===k.key||Date.now()-(edited[k.key]||0)<=500)r.drawn=null;else{const now=k.value+'|'+k.before;if(r.drawn!==now){r.drawn=now;r.show(k.value,k.before)}}}
   $('#saved').textContent=`Every change is saved to ${s.file} as you make it, and the game reads that file. "Before" is the last commit.`;
   const out=JSON.stringify(s.share,null,2);if($('#out').value!==out)$('#out').value=out;
   $('#undoall').disabled=!s.share.changes.length;
@@ -222,6 +295,7 @@ $('#name').onchange=e=>send('rename',{text:e.target.value});
 $('#delete').onclick=()=>{if(confirm(`Delete the clip "${st.clips[st.cur]}"?`))send('delete')};
 $('#undoall').onclick=()=>{if(confirm('Undo every change since the last commit?'))send('undoAll')};
 $('#rebuild').onclick=()=>send('rebuild');
+new ResizeObserver(([e])=>$('#knobs').style.setProperty('--cols',Math.max(2,Math.floor((e.contentRect.width+6)/110)))).observe($('#knobs'));
 $('#all').onchange=$('#find').oninput=()=>build();
 const addNote=()=>{const t=$('#note').value;if(t.trim()){$('#note').value='';send('note',{text:t})}};
 $('#addnote').onclick=addNote;$('#note').onkeydown=e=>{if(e.key==='Enter')addNote()};
