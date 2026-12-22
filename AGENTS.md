@@ -39,7 +39,7 @@ The lab refuses to let you change a value that somebody else set (status 409), a
 
 Send one JSON command to `POST /api/do` with the header `X-Feel: yourname`. The name is shown next to what you did. The answer comes when the effect can be seen, so you do not need to sleep. Add `"now":true` to get it as soon as the command is accepted.
 
-Success is 200 with `{"cur":0,"pos":30,"message":"","last":12}`: the open clip (-1 while the game is open to play), the tick, any message, and the number of the last thing that happened. An error is plain text and says what to do. 400 means the command is wrong. 409 means that somebody else set this value. 500 means the game stopped or the build failed. 504 means it was not done after 60 seconds.
+Success is 200 with `{"cur":0,"pos":30,"message":"","last":12}`: the open clip (-1 while the game is open to play), the tick, any message, and the number to wait from (see below). Your own newest `set` may be missing in it for a second. An error is plain text and says what to do. 400 means the command is wrong. 409 means that somebody else set this value. 500 means the game stopped or the build failed. 504 means it was not done after 60 seconds.
 
 A tick is one update of the game. `tps` in the state says how many there are in a second. "Play" below means the game is open to play and not looping a clip. A number is `[12]`, a curve `[x1,y1,x2,y2]`, a color `[r,g,b,a]` from 0 to 255. Out of range numbers are pulled into range.
 
@@ -106,7 +106,7 @@ Ask again with the new `last`. It waits 50 seconds, or `&for=300`, and then answ
 | `n`, `from`, `to` | How many pictures (1 to 24, up to 8 with several versions) and from which tick to which. |
 | `crop` | `x,y,w,h` or an element id. Shows only that part, larger. Use it: small pictures cost you less. |
 
-`GET /api/at?x=864&y=1215&tick=60` finds the values behind a spot by changing each one a little and looking at what moves. `?element=door` asks for a whole element. It also takes `clip`, `size` and `version`. Each answer in `values` has the `key`, its `value`, the `share` of the picture it changes and the `box` around that. The smallest comes first, because it says the most about the spot. It takes 2 to 20 seconds. Values that change nothing at that very tick, such as a sound or a movement that is already over, are not found.
+`GET /api/at?x=864&y=1215&tick=60` finds the values behind a spot by changing each one a little and looking at what moves. `?element=door` asks for a whole element. It also takes `clip`, `size` and `version`. Each answer in `values` has the `key`, its `value`, the `share` of the picture it changes and the `box` around that. The smallest comes first, because it says the most about the spot. It takes up to 15 seconds, so try `/api/state?find=` first when you can guess the name. An element id that is not there gets a list of those that are. Values that change nothing at that very tick, such as a sound or a movement that is already over, are not found.
 
 Places are in the coordinates the game draws in, which are `screen` wide and high.
 
@@ -120,7 +120,7 @@ Places are in the coordinates the game draws in, which are `screen` wide and hig
 |---|---|
 | `knobs` | One entry for each value the game has read: `key`, `kind` (number, color or curve), `unit`, `value` on screen, `before`, `by`, `def`, `limits` if there are any, `where` (file and line), `part` (how much of the clip uses it, from 0 to 1) |
 | `showing`, `versions` | What is on screen (`yours`, `before` or a letter), and every version with its `changes` |
-| `last`, `history` | The number of the last thing that happened, and the last 40 steps |
+| `last`, `history` | The number to wait from, and the last 40 steps |
 | `clips`, `cur` | Clip names, and the open one (-1 in play) |
 | `pos`, `len` | The tick on screen, and the length of the open clip |
 | `marks`, `notes` | Presses and named moments in the clip, and its notes |
@@ -131,7 +131,7 @@ Places are in the coordinates the game draws in, which are `screen` wide and hig
 | `linked` | `false` when the game does not use the library, so there is nothing to tune |
 | `share` | `changes` since the last commit and all `notes`, ready to report |
 
-A value appears in `knobs` once the game has read it. When one is missing, open a clip that uses it.
+A value appears in `knobs` once the game or a clip has read it. The lab replays every clip unseen when it starts, so give it a few seconds. A value that is still missing is in no clip.
 
 ### Example: offer two versions and wait for the choice
 

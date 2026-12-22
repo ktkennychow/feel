@@ -69,7 +69,7 @@ Play the game in the window. Everything you press is listed on the page. Choose 
 
 **Point.** Click anything in the game window while a clip loops. The clip pauses, and the page shows the values behind that spot. Move over one of them, and the window lights up what it changes. The lab finds this out by itself: it changes each value a little in a second copy of the game and looks at which pixels move.
 
-**Try.** Press `+` for a new version and turn knobs. Your own values stay as they are. Flip between versions while the clip runs, and take the one you like. "Hide names" mixes them up, so that you judge with your eyes only. "Last commit" is always there to compare with.
+**Try.** Press `+` for a new version and turn knobs. Your own values stay as they are. Flip between versions while the clip runs, and take the one you like. "Last commit" is always there to compare with. "Hide names" mixes them all up, so that you judge with your eyes only.
 
 **Go back.** Every turn of a knob is one step. Cmd+Z or Ctrl+Z takes it back. The history lists all steps, and you can go back to any of them.
 
@@ -96,7 +96,7 @@ After a code change, choose "Rebuild after a code change".
 | `feel-clips.json` | Your clips and notes. The game does not use it. |
 | `feel.versions.json` | Versions you have not taken or dropped yet. It is gone when there are none. The game does not use it. |
 
-All are small, sorted and easy to review. "Copy changes" gives a summary with old value, new value, and file and line, ready to paste to a coworker or an agent. An old value of `null` stands for the default in the code, which the lab knows only after the game has read the value once.
+All are small, sorted and easy to review. "Copy changes" gives one line for each change, with old value, new value, and file and line, and one for each note. It is ready to paste to a coworker or an agent.
 
 You can edit `feel.json` by hand while the lab is open. The lab picks the change up within a second and keeps it when it saves its own.
 

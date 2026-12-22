@@ -6,9 +6,11 @@
 
 - Click anything in the game window to see the values behind it. Moving over a value lights up what it changes.
 - Versions: try ideas on top of your values, flip between them, take one or drop it. They are kept in `feel.versions.json`.
-- "Hide names" mixes the versions up for an honest comparison.
+- "Hide names" mixes the versions, your values and the last commit up for an honest comparison.
 - Undo and redo for every step, with Cmd+Z or Ctrl+Z. A history shows who changed what, and you can go back to any step.
 - Notes remember the spot and its values, and can be answered.
+- "Copy changes" is always in reach, and copies short lines that people can read. The JSON is still on the page.
+- The lab knows the values of all clips from the start.
 - Keys for playing, stepping and flipping, also in the game window.
 - The page shows the values that are on screen, also for the last commit. Color codes can be typed.
 - Fixed: a paused picture did not show a changed value that the game only reads in `Update`.
