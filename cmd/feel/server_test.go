@@ -65,7 +65,7 @@ func TestCommandsThatCannotWorkYetAreRefused(t *testing.T) {
 	}
 }
 
-func TestOtherWebsitesCannotMoveTheClip(t *testing.T) {
+func TestOtherWebsitesCannotAskForStrips(t *testing.T) {
 	send := serveTest(t, &lab{cur: playing})
 	for site, want := range map[string]int{"cross-site": http.StatusForbidden, "same-site": http.StatusForbidden, "same-origin": http.StatusBadRequest, "none": http.StatusBadRequest} {
 		if code, body := send(time.Second, "GET", "/api/strip.png", "", "Sec-Fetch-Site", site); code != want {

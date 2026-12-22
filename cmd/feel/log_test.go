@@ -44,17 +44,17 @@ func x(l *lab) float64 { return l.current(nil, "a.x")[0] }
 func TestVersionChangesNothingUntilItIsTaken(t *testing.T) {
 	l := tunedLab(t)
 	must(t, l, "agent", request{Op: "try", Values: map[string][]float64{"a.x": {5}}})
-	if x(l) != 1 || l.showing != "" || l.numbers()["a.x"][0] != 1 {
+	if x(l) != 1 || l.showing != "" || l.numbers(l.showing)["a.x"][0] != 1 {
 		t.Fatalf("try moved something: %v, showing %q", x(l), l.showing)
 	}
 	must(t, l, person, request{Op: "show", Text: "A"})
 	must(t, l, person, set("a.y", 7))
-	if got := l.numbers(); got["a.x"][0] != 5 || got["a.y"][0] != 7 || l.current(nil, "a.y")[0] != 1 {
+	if got := l.numbers(l.showing); got["a.x"][0] != 5 || got["a.y"][0] != 7 || l.current(nil, "a.y")[0] != 1 {
 		t.Fatalf("the game has %v on version A", got)
 	}
 	must(t, l, person, request{Op: "take", Text: "A"})
 	if x(l) != 5 || l.current(nil, "a.y")[0] != 7 || len(l.versions) != 0 || l.showing != "" {
-		t.Fatalf("after take: %v, versions %v, showing %q", l.numbers(), l.versions, l.showing)
+		t.Fatalf("after take: %v, versions %v, showing %q", l.numbers(l.showing), l.versions, l.showing)
 	}
 	must(t, l, person, request{Op: "back"})
 	if x(l) != 1 || l.version("A") == nil || l.showing != "" {
@@ -128,7 +128,7 @@ func TestRestoreIsAStepOfItsOwn(t *testing.T) {
 	must(t, l, person, set("a.y", 4))
 	must(t, l, person, request{Op: "restore", N: float64(n)})
 	if x(l) != 3 || l.current(nil, "a.y")[0] != 1 {
-		t.Fatalf("after restore %d: %v", n, l.numbers())
+		t.Fatalf("after restore %d: %v", n, l.numbers(l.showing))
 	}
 	must(t, l, person, request{Op: "restore"})
 	must(t, l, person, request{Op: "back"})

@@ -25,8 +25,7 @@ type waiter struct {
 	// done is asked after every tick of the lab. It returns 0 to go on waiting,
 	// or the status and, for a failure, the message to answer with.
 	done  func() (int, string)
-	draw  bool   // draw the new state before answering
-	end   func() // undoes what the waiter changed, however it ends; may be nil
+	draw  bool // draw the new state before answering
 	reply chan result
 
 	version string // goes into the answer
@@ -39,12 +38,7 @@ func (l *lab) wait(ctx context.Context, w waiter) <-chan result {
 	return w.reply
 }
 
-func (w *waiter) finish(code int, body string) {
-	if w.end != nil {
-		w.end()
-	}
-	w.reply <- result{code, body}
-}
+func (w *waiter) finish(code int, body string) { w.reply <- result{code, body} }
 
 // answer replies to every waiter whose wait is over.
 func (l *lab) answer() {

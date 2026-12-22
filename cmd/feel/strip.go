@@ -1,18 +1,21 @@
 package main
 
 import (
-	"context"
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"math"
-	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+
+	"github.com/ktkennychow/feel/internal/wire"
 )
 
 const (
@@ -21,15 +24,23 @@ const (
 	stripLabel = 16 // height of the line with a picture's time
 )
 
-// stripLayout places n pictures shaped w by h. It picks the number of columns
-// that makes the pictures largest, and never makes them larger than they are.
-func stripLayout(n, w, h int) (cols, pw, ph int) {
+// stripLayout places n pictures shaped w by h for each of rows versions. With
+// one version it picks the number of columns that makes the pictures largest.
+// It never makes them larger than they are.
+func stripLayout(n, rows, w, h int) (cols, pw, ph int) {
+	first := 1
+	if rows > 1 {
+		first = n
+	}
 	best := 0.0
-	for c := 1; c <= n; c++ {
-		rows := (n + c - 1) / c
+	for c := first; c <= n; c++ {
+		r := rows
+		if rows == 1 {
+			r = (n + c - 1) / c
+		}
 		k := min(1,
 			float64(stripEdge-(c-1)*stripGap)/float64(c*w),
-			float64(stripEdge-rows*stripLabel-(rows-1)*stripGap)/float64(rows*h))
+			float64(stripEdge-r*stripLabel-(r-1)*stripGap)/float64(r*h))
 		if k > best {
 			best, cols = k, c
 		}
@@ -37,98 +48,166 @@ func stripLayout(n, w, h int) (cols, pw, ph int) {
 	return cols, int(float64(w) * best), int(float64(h) * best)
 }
 
-// filmStrip starts a film strip of the open clip, made of n pictures from tick
-// from to tick to. The query may leave any of them out. The clip is moved to
-// each tick in turn and then put back. The picture is in out once the answer
-// is 200. It must be called from the lab's Update.
-func (l *lab) filmStrip(ctx context.Context, q url.Values, out *[]byte) (<-chan result, error) {
-	c := l.clip()
-	if c == nil {
-		return nil, errors.New("open a clip first")
-	}
-	length := c.End - c.Start
-	num := func(name string, def, lo, hi int) (int, error) {
-		if !q.Has(name) {
-			return def, nil
+// cropRect returns the part of a picture of iw by ih pixels that what names:
+// "x,y,w,h" as the game draws, or an element with a margin around it.
+func cropRect(s screen, iw, ih int, what string) (image.Rectangle, error) {
+	var r [4]float64
+	if parts := strings.Split(what, ","); len(parts) == 4 {
+		for i, p := range parts {
+			v, err := strconv.ParseFloat(p, 64)
+			if err != nil {
+				return image.Rectangle{}, errors.New("crop is x,y,w,h or the id of an element")
+			}
+			r[i] = v
 		}
-		v, err := strconv.Atoi(q.Get(name))
-		if err != nil || v < lo || v > hi {
-			return 0, fmt.Errorf("%s must be a number from %d to %d", name, lo, hi)
-		}
-		return v, nil
+	} else if i := slices.IndexFunc(s.Elements, func(e wire.Element) bool { return e.ID == what }); i >= 0 {
+		e := s.Elements[i]
+		r = [4]float64{e.X - e.W/4, e.Y - e.H/4, e.W * 1.5, e.H * 1.5}
+	} else {
+		return image.Rectangle{}, notOnScreen(what)
 	}
-	n, err := num("n", 8, 2, 24)
+	k, ox, oy := s.place(float64(iw), float64(ih))
+	at := func(v, off float64) int { return int(math.Round(off + v*k)) }
+	out := image.Rect(at(r[0], ox), at(r[1], oy), at(r[0]+r[2], ox), at(r[1]+r[3], oy)).Intersect(image.Rect(0, 0, iw, ih))
+	if r[2] <= 0 || r[3] <= 0 || out.Empty() {
+		return out, errors.New("the crop is outside the picture")
+	}
+	return out, nil
+}
+
+// intParam reads a number from a query, from lo to hi.
+func intParam(q url.Values, name string, def, lo, hi int) (int, error) {
+	if !q.Has(name) {
+		return def, nil
+	}
+	v, err := strconv.Atoi(q.Get(name))
+	if err != nil || v < lo || v > hi {
+		return 0, fmt.Errorf("%s must be a number from %d to %d", name, lo, hi)
+	}
+	return v, nil
+}
+
+// subject is the replay that a picture or a question is about.
+type subject struct {
+	clip   clip
+	n      int // index of the clip
+	size   size
+	names  []string // of the versions
+	values []map[string][]float64
+}
+
+// subject reads clip, size and version from a query. What it leaves out is as
+// on screen. It must be called from the lab's Update.
+func (l *lab) subject(q url.Values) (s subject, err error) {
+	if !q.Has("clip") && l.cur == playing {
+		return s, errors.New("open a clip first, or say which with clip")
+	}
+	if s.n, err = intParam(q, "clip", l.cur, 0, len(l.clips)-1); err != nil {
+		return s, err
+	}
+	i, err := intParam(q, "size", l.size, 0, len(sizes)-1)
+	if err != nil {
+		return s, err
+	}
+	s.clip, s.size = *l.clips[s.n], sizes[i]
+	for _, id := range strings.Split(cmp.Or(q.Get("version"), l.showing, "yours"), ",") {
+		name := id
+		if v := l.version(id); v != nil {
+			name = v.ID + ": " + v.Name
+		} else if id != "yours" && id != "before" {
+			return s, fmt.Errorf(`there is no version %q: use "yours", "before" or the id of a version`, id)
+		}
+		s.names, s.values = append(s.names, name), append(s.values, l.numbers(id))
+	}
+	return s, nil
+}
+
+// filmStrip reads the query of a film strip and returns the job that draws it
+// into out. It must be called from the lab's Update.
+func (l *lab) filmStrip(q url.Values, out **image.RGBA) (func(*job) error, error) {
+	s, err := l.subject(q)
 	if err != nil {
 		return nil, err
 	}
-	from, err := num("from", 0, 0, length)
+	rows, columns := len(s.values), 24
+	if rows > 1 {
+		columns = 8
+	}
+	if rows > 6 {
+		return nil, errors.New("a strip shows at most 6 versions")
+	}
+	length, tps := s.clip.End-s.clip.Start, l.tps()
+	n, err := intParam(q, "n", 8, 1, columns)
 	if err != nil {
 		return nil, err
 	}
-	to, err := num("to", length, from, length)
+	from, err := intParam(q, "from", 0, 0, length)
 	if err != nil {
 		return nil, err
 	}
-	tick := func(i int) int { return from + int(math.Round(float64(i*(to-from))/float64(n-1))) }
-
-	gen, run, pos := l.gen, l.run, l.seek
-	if pos < 0 {
-		pos = 0
-		if l.active != nil {
-			pos = max(0, l.active.pos-c.Start)
-		}
+	to, err := intParam(q, "to", length, from, length)
+	if err != nil {
+		return nil, err
 	}
-	restored := false
-	restore := func() {
-		if !restored && l.clip() == c {
-			l.seek, l.run, restored = pos, run, true
-		}
-	}
+	what := q.Get("crop")
 
-	var sheet *ebiten.Image
-	var cols, pw, ph, i int
-	synced := l.synced()
-	done := func() (int, string) {
-		switch {
-		case l.gen != gen:
-			return http.StatusInternalServerError, "the clip was opened again while the strip was made"
-		case l.seek >= 0 || !synced():
-			return 0, ""
-		case i == n:
-			*out = picture(sheet)
-			return http.StatusOK, ""
+	return func(j *job) error {
+		var sheet *ebiten.Image
+		defer func() {
+			if sheet != nil {
+				sheet.Deallocate()
+			}
+		}()
+		var part image.Rectangle
+		var cols, pw, ph int
+		row := func(r int) error {
+			g, err := j.scout(s.size, s.values[r])
+			if err != nil {
+				return err
+			}
+			defer j.l.retire(&g)
+			for i := range n {
+				tick := from + int(math.Round(float64(i*(to-from))/float64(max(1, n-1))))
+				if err := j.toward(g, &s.clip, s.clip.Start+tick); err != nil {
+					return err
+				}
+				if sheet == nil {
+					part = g.img.Bounds()
+					if what != "" {
+						if err := j.look(g); err != nil {
+							return err
+						}
+						if part, err = cropRect(g.screen, part.Dx(), part.Dy(), what); err != nil {
+							return badRequest{err}
+						}
+					}
+					cols, pw, ph = stripLayout(n, rows, part.Dx(), part.Dy())
+					lines := max(rows, (n+cols-1)/cols)
+					sheet = ebiten.NewImage(cols*(pw+stripGap)-stripGap, lines*(ph+stripLabel+stripGap)-stripGap)
+					sheet.Fill(color.Gray{0x60})
+				}
+				x, y := i%cols*(pw+stripGap), (r+i/cols)*(ph+stripLabel+stripGap)
+				op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+				op.GeoM.Scale(float64(pw)/float64(part.Dx()), float64(ph)/float64(part.Dy()))
+				op.GeoM.Translate(float64(x), float64(y))
+				sheet.DrawImage(g.img.SubImage(part).(*ebiten.Image), op)
+				// White text on black reads the same next to any game.
+				line := sheet.SubImage(image.Rect(x, y+ph, x+pw, y+ph+stripLabel)).(*ebiten.Image)
+				line.Fill(color.Black)
+				label := fmt.Sprintf("%.2f s", float64(tick)/float64(tps))
+				if rows > 1 && i == 0 {
+					label += "  " + s.names[r]
+				}
+				ebitenutil.DebugPrintAt(line, label, x+4, y+ph)
+			}
+			return nil
 		}
-		g := l.active
-		g.draw()
-		g.fresh = false
-		size := g.img.Bounds().Size()
-		if sheet == nil {
-			cols, pw, ph = stripLayout(n, size.X, size.Y)
-			rows := (n + cols - 1) / cols
-			sheet = ebiten.NewImage(cols*(pw+stripGap)-stripGap, rows*(ph+stripLabel+stripGap)-stripGap)
-			sheet.Fill(color.Gray{0x60})
+		for r := range rows {
+			if err := row(r); err != nil {
+				return err
+			}
 		}
-		x, y := i%cols*(pw+stripGap), i/cols*(ph+stripLabel+stripGap)
-		op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
-		op.GeoM.Scale(float64(pw)/float64(size.X), float64(ph)/float64(size.Y))
-		op.GeoM.Translate(float64(x), float64(y))
-		sheet.DrawImage(g.img, op)
-		// White text on black reads the same next to any game.
-		sheet.SubImage(image.Rect(x, y+ph, x+pw, y+ph+stripLabel)).(*ebiten.Image).Fill(color.Black)
-		ebitenutil.DebugPrintAt(sheet, fmt.Sprintf("%.2f s", float64(tick(i))/float64(l.tps())), x+4, y+ph)
-		if i++; i < n {
-			l.seek = tick(i)
-		} else {
-			restore()
-		}
-		return 0, ""
-	}
-
-	l.run, l.seek = false, tick(0)
-	return l.wait(ctx, waiter{done: done, end: func() {
-		restore()
-		if sheet != nil {
-			sheet.Deallocate()
-		}
-	}}), nil
+		*out = pixels(sheet)
+		return nil
+	}, nil
 }

@@ -80,23 +80,25 @@ type guest struct {
 	streams []*vmhost.GuestAudioStream
 	players map[*vmhost.GuestAudioStream]*audio.Player
 
-	pos     int  // ticks run
-	next    int  // index of the next event to send
-	split   int  // parts each tick is cut into
-	asked   int  // parts the game was last asked to use
-	sub     int  // parts of the current tick already run
-	slowed  bool // some tick was cut, so the game's own tick count is off
-	clock   bool // the game takes its time from feel.Step, so ticks can be cut
-	drawn   int  // the tick last drawn while getting ready
-	fresh   bool // draw ran in this Update
-	drawing bool // a frame of the part before the clip is on its way
-	looking bool // the game was asked where its elements are
-	looks   int  // questions about the screen sent
-	answers int  // and answered
-	stale   int  // questions sent before the last tick
-	looked  bool // screen is up to date for this tick
-	lost    bool // the pointer's element is not on this screen
-	changed bool // a value changed after its first tick
+	pos     int         // ticks run
+	next    int         // index of the next event to send
+	split   int         // parts each tick is cut into
+	asked   int         // parts the game was last asked to use
+	sub     int         // parts of the current tick already run
+	slowed  bool        // some tick was cut, so the game's own tick count is off
+	clock   bool        // the game takes its time from feel.Step, so ticks can be cut
+	drawn   int         // the tick last drawn while getting ready
+	fresh   bool        // draw ran in this Update
+	drawing bool        // a frame of the part before the clip is on its way
+	looking bool        // the game was asked where its elements are
+	looks   int         // questions about the screen sent
+	answers int         // and answered
+	stale   int         // questions sent before the last tick
+	looked  bool        // screen is up to date for this tick
+	lost    bool        // the pointer's element is not on this screen
+	changed bool        // a value changed after its first tick
+	unseen  bool        // a scout
+	knobs   []wire.Knob // the values it has read
 	held    bool
 	x, y    float64
 	screen  screen
@@ -212,6 +214,14 @@ func (g *guest) listen() {
 			g.mu.Unlock()
 		}
 	}
+}
+
+// outfit gives the game a screen of the given size to draw on.
+func (g *guest) outfit(sz size) error {
+	k := ebiten.Monitor().DeviceScaleFactor()
+	g.w, g.h, g.touch = float64(sz.W), float64(sz.H), sz.Touch
+	g.img = ebiten.NewImage(int(g.w*k), int(g.h*k))
+	return g.sess.SetOutsideScreen(g.img)
 }
 
 // send passes one event to the game. x and y are the place of a move.

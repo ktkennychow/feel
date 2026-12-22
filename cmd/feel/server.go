@@ -19,7 +19,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -471,9 +470,15 @@ func (l *lab) edited(keys ...string) {
 	l.push()
 }
 
-func picture(img *ebiten.Image) []byte {
+func pixels(img *ebiten.Image) *image.RGBA {
 	m := image.NewRGBA(img.Bounds())
 	img.ReadPixels(m.Pix)
+	return m
+}
+
+func picture(img *ebiten.Image) []byte { return encode(pixels(img)) }
+
+func encode(m image.Image) []byte {
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, m)
 	return buf.Bytes()
@@ -486,10 +491,44 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		l.cmds <- func() { f(); close(done) }
 		<-done
 	}
-	// A film strip moves the clip about, so it takes turns with whatever else
-	// moves it or looks at it. Nothing else may hold this while it waits for the
-	// game, or one slow answer would stop every command.
-	var turn sync.RWMutex
+	// unseen answers with a job that changes nothing on screen. prepare runs in
+	// Update and returns the job. write runs once the job succeeded.
+	unseen := func(w http.ResponseWriter, r *http.Request, prepare func() (func(*job) error, error), write func()) {
+		// Another website must not make the lab start games.
+		if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "none" && s != "same-origin" {
+			http.Error(w, "open this address yourself", http.StatusForbidden)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), waitLimit)
+		defer cancel()
+		reply := make(chan error, 1)
+		var err error
+		call(func() {
+			var work func(*job) error
+			if work, err = prepare(); err == nil {
+				l.jobs = append(l.jobs, l.start(ctx, work, func(err error) { reply <- err }))
+			}
+		})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		select {
+		case err = <-reply:
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			http.Error(w, "not done after "+waitLimit.String(), http.StatusGatewayTimeout)
+		case errors.As(err, new(badRequest)):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case err != nil:
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		default:
+			write()
+		}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -543,9 +582,7 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 	})
 	mux.HandleFunc("GET /api/frame.png", func(w http.ResponseWriter, r *http.Request) {
 		shot := make(chan []byte, 1)
-		turn.RLock()
 		call(func() { l.shots = append(l.shots, shot) })
-		turn.RUnlock()
 		select {
 		case b, ok := <-shot:
 			if !ok {
@@ -574,7 +611,6 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		var err error
 		var now string
 		var later <-chan result
-		turn.RLock()
 		call(func() {
 			if err = l.do(req); err != nil {
 				return
@@ -585,7 +621,6 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 				now = l.reply(l.made)
 			}
 		})
-		turn.RUnlock()
 		if err != nil {
 			code := http.StatusBadRequest
 			if errors.As(err, new(held)) {
@@ -610,53 +645,11 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		_, _ = io.WriteString(w, res.body)
 	})
 	mux.HandleFunc("GET /api/strip.png", func(w http.ResponseWriter, r *http.Request) {
-		// A strip moves the clip, so another website must not ask for one.
-		if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "none" && s != "same-origin" {
-			http.Error(w, "open this address yourself", http.StatusForbidden)
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), waitLimit)
-		defer cancel()
-		var out []byte
-		var err error
-		var later <-chan result
-		for {
-			// Whoever waits for the clip as it is now goes first.
-			busy := false
-			turn.Lock()
-			call(func() {
-				replaying := l.again || !l.changedAt.IsZero()
-				if busy = l.clip() != nil && (replaying || len(l.waiters)+len(l.shots) > 0); !busy {
-					later, err = l.filmStrip(ctx, r.URL.Query(), &out)
-				}
-			})
-			if !busy {
-				break
-			}
-			turn.Unlock()
-			select {
-			case <-time.After(10 * time.Millisecond):
-			case <-ctx.Done():
-				http.Error(w, "the lab was busy for "+waitLimit.String(), http.StatusGatewayTimeout)
-				return
-			}
-		}
-		defer turn.Unlock()
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		select {
-		case res := <-later:
-			if res.code != http.StatusOK {
-				http.Error(w, res.body, res.code)
-				return
-			}
+		var out *image.RGBA
+		unseen(w, r, func() (func(*job) error, error) { return l.filmStrip(r.URL.Query(), &out) }, func() {
 			w.Header().Set("Content-Type", "image/png")
-			_, _ = w.Write(out)
-		case <-ctx.Done():
-			http.Error(w, "no film strip after "+waitLimit.String(), http.StatusGatewayTimeout)
-		}
+			_, _ = w.Write(encode(out))
+		})
 	})
 	return http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != addr {

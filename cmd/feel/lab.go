@@ -115,6 +115,7 @@ type lab struct {
 	used    map[string]int // in how many of them each value was used
 	pace    pace
 
+	jobs     []*job          // the first one runs
 	shots    []chan<- []byte // who waits for a picture
 	waiters  []*waiter
 	builds   int // rebuilds asked for
@@ -193,16 +194,17 @@ func (l *lab) retire(g **guest) {
 	*g = nil
 }
 
-func (l *lab) numbers() map[string][]float64 {
+// numbers returns the values of what showing names, as the game takes them.
+func (l *lab) numbers(showing string) map[string][]float64 {
 	from := l.tuned
-	if l.showing == "before" {
+	if showing == "before" {
 		from = l.before
 	}
 	m := make(map[string][]float64, len(from))
 	for k, v := range from {
 		m[k] = v.Nums
 	}
-	if v := l.version(l.showing); v != nil {
+	if v := l.version(showing); v != nil {
 		for k, val := range v.Values {
 			m[k] = val.Nums
 		}
@@ -211,7 +213,7 @@ func (l *lab) numbers() map[string][]float64 {
 }
 
 func (l *lab) push() {
-	m := l.numbers()
+	m := l.numbers(l.showing)
 	if maps.EqualFunc(m, l.sent, slices.Equal) {
 		return
 	}
@@ -272,7 +274,7 @@ func (l *lab) hire() {
 	}
 	l.spawning = true
 	gen, bin, dir := l.gen, l.bin, l.dir
-	first := wire.FromLab{Set: l.numbers(), Looping: l.cur != playing, Edges: &sizes[l.size].Edges}
+	first := wire.FromLab{Set: l.numbers(l.showing), Looping: l.cur != playing, Edges: &sizes[l.size].Edges}
 	l.games.Go(func() {
 		g, err := startGuest(l.ctx, bin, dir, first)
 		select {
@@ -303,14 +305,12 @@ func (l *lab) welcome() {
 			return
 		}
 		l.spawning = false
-		g, sz, k := s.g, sizes[l.size], ebiten.Monitor().DeviceScaleFactor()
-		g.w, g.h, g.touch = float64(sz.W), float64(sz.H), sz.Touch
-		g.img = ebiten.NewImage(int(g.w*k), int(g.h*k))
-		if err := g.sess.SetOutsideScreen(g.img); err != nil {
+		g := s.g
+		if err := g.outfit(sizes[l.size]); err != nil {
 			l.message = err.Error()
 		}
 		// Values may have changed while the game was starting.
-		g.tell(wire.FromLab{Set: l.numbers()})
+		g.tell(wire.FromLab{Set: l.numbers(l.showing)})
 		l.warm = g
 	default:
 	}
@@ -318,8 +318,10 @@ func (l *lab) welcome() {
 
 func (l *lab) hear(g *guest) {
 	for _, m := range g.receive() {
+		g.knobs = append(g.knobs, m.Knobs...)
 		for _, k := range m.Knobs {
-			if !slices.ContainsFunc(l.knobs, func(o wire.Knob) bool { return o.Key == k.Key }) {
+			// What only a scout read is not on the person's screen.
+			if !g.unseen && !slices.ContainsFunc(l.knobs, func(o wire.Knob) bool { return o.Key == k.Key }) {
 				l.knobs = append(l.knobs, k)
 			}
 		}
@@ -373,7 +375,13 @@ func (l *lab) ready() bool {
 		// The clip is paused, so there is time to spare, as for a seek.
 		goal, budget = c.Start+l.seek, 10*time.Millisecond
 	}
-	for until := time.Now().Add(budget); ; {
+	return l.toward(g, c, goal, l.miss, time.Now().Add(budget))
+}
+
+// toward moves g toward tick goal of a replay of c, and reports whether it got
+// there. It gives up at until.
+func (l *lab) toward(g *guest, c *clip, goal int, missing func(string), until time.Time) bool {
+	for {
 		l.hear(g)
 		wait := false
 		switch {
@@ -391,7 +399,7 @@ func (l *lab) ready() bool {
 			// Elements may be reported from Draw, so draw before looking.
 			g.sess.AdvanceFrame()
 			g.drawing, g.drawn = true, g.pos
-		case !g.feed(c.Events, l.miss):
+		case !g.feed(c.Events, missing):
 			wait = true
 		default:
 			g.tick()
@@ -467,6 +475,9 @@ func (l *lab) step() error {
 		(<-l.cmds)()
 	}
 	if l.closing {
+		for _, j := range l.jobs {
+			j.stop()
+		}
 		l.retire(&l.active)
 		l.retire(&l.warm)
 		return ebiten.Termination
@@ -475,6 +486,7 @@ func (l *lab) step() error {
 	if !l.changedAt.IsZero() && time.Since(l.changedAt) > 250*time.Millisecond {
 		l.refresh()
 	}
+	l.work()
 	l.hire()
 	l.welcome()
 	if l.warm != nil && l.warm.sess.Err() != nil {
