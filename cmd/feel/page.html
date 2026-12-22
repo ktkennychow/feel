@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Feel lab</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#161517);--panel:light-dark(#fff,#201e21);--line:light-dark(#dcd7ce,#38343a);--ink:light-dark(#211d1a,#ece7e1);--dim:light-dark(#6d665e,#a19a94);--hot:light-dark(#9a5b00,#e6b566);--hotbg:light-dark(#fbefd9,#3a2e1b)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:760px;margin:0 auto;padding:0 16px 64px}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 0;margin-bottom:16px;display:grid;gap:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button,select{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:34px;cursor:pointer;max-width:100%}
+button:hover{border-color:var(--dim)}
+button[aria-pressed=true]{background:var(--hotbg);border-color:var(--hot);color:var(--hot);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--hot);height:24px;margin:0;display:block}
+input[type=number]{width:84px;background:transparent;border:1px solid var(--line);border-radius:6px;padding:4px 6px;text-align:right}
+input[type=color]{width:56px;height:30px;padding:2px;background:transparent;border:1px solid var(--line);border-radius:6px}
+input[type=text]{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:34px}
+h2{font-size:15px;margin:24px 0 4px}
+h3{font-size:13px;margin:16px 0 8px;color:var(--dim);font-weight:600}
+.knob{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.knob.changed{border-color:var(--hot)}
+.top{display:flex;align-items:center;gap:8px;min-height:32px}
+.top b{font-weight:500;flex:1;min-width:0}
+.unit{color:var(--dim);width:24px}
+.was{color:var(--hot);font-size:12px}
+.small{padding:2px 8px;min-height:28px;font-size:12px}
+.dim{color:var(--dim)}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--hot)}
+.marks{position:relative;height:16px;margin:0 8px;font-size:11px;color:var(--dim)}
+.marks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+svg{touch-action:none;display:block;background:var(--bg);border-radius:8px}
+.curve{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:6px}
+textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px/1.5 ui-monospace,monospace;min-height:160px;resize:vertical}
+[hidden]{display:none!important}
+</style>
+<main>
+<header>
+  <div class="row"><button id="live">Play the game</button><span id="clips" class="row"></span></div>
+  <div class="row" id="sizes"></div>
+  <div class="row" id="moments"></div>
+  <div id="transport">
+    <div class="marks" id="marks"></div>
+    <div class="row">
+      <button id="play" style="width:76px">Pause</button>
+      <button id="back" aria-label="Back one tick">‹</button><button id="fwd" aria-label="Forward one tick">›</button>
+      <input class="grow" type="range" id="time" min="0" max="100" value="0" aria-label="Position in the clip">
+      <span id="clock" class="dim" style="width:92px;text-align:right"></span>
+    </div>
+  </div>
+  <div class="row">
+    <span id="speeds" class="row"></span>
+    <span class="grow"></span>
+    <button id="a">Before</button><button id="b">Now</button>
+  </div>
+  <div id="msg" class="msg" role="status" hidden></div>
+</header>
+<div id="cliptools">
+  <div class="row">
+    <input type="text" id="name" aria-label="Clip name">
+    <button data-op="start" data-n="-6" title="Start 0.1 s earlier">Start −</button><button data-op="start" data-n="6" title="Start 0.1 s later">Start +</button>
+    <button data-op="end" data-n="-6" title="End 0.1 s earlier">End −</button><button data-op="end" data-n="6" title="End 0.1 s later">End +</button>
+    <button id="delete">Delete clip</button>
+  </div>
+</div>
+<div class="row" style="margin-top:12px"><input type="text" id="find" placeholder="Find a value" aria-label="Find a value"><label class="row"><input type="checkbox" id="all"> Show values this clip does not use</label></div>
+<div id="knobs"></div>
+<div id="notebox">
+  <h2>Notes</h2>
+  <div class="row"><input type="text" id="note" placeholder="What no control here can fix, at this moment" aria-label="Note"><button id="addnote">Add note</button></div>
+  <div id="notes"></div>
+</div>
+<h2>Share</h2>
+<p class="dim" id="saved" style="margin:0 0 8px"></p>
+<div class="row" style="margin-bottom:8px"><button id="copy">Copy changes</button><button id="undoall">Undo all changes</button><button id="rebuild">Rebuild after a code change</button></div>
+<textarea id="out" readonly aria-label="Changes to share"></textarea>
+</main>
+<script>
+const $=s=>document.querySelector(s), el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+let st=null, rows={}, scrubbing=false, busy=null, edited={}, asking=false, clipShown='', drawnMarks='', error='';
+const send=async(op,x={})=>{try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'1'},body:JSON.stringify({op,...x})});error=r.ok?'':await r.text()}catch{}poll()};
+const fmt=v=>String(Math.round(v*1000)/1000), same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+const words=s=>{s=s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[._-]+/g,' ').toLowerCase();return s[0].toUpperCase()+s.slice(1)};
+const hex=v=>'#'+v.slice(0,3).map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');
+const sync=(box,n,make)=>{while(box.children.length>n)box.lastChild.remove();while(box.children.length<n)box.append(make(box.children.length));return[...box.children]};
+
+const presets={Even:[0,0,1,1],'Soft both ends':[.37,0,.63,1],'Fast then settle':[.25,1,.5,1],'Past and back':[.34,1.56,.64,1],'Slow start':[.5,0,.75,0]};
+function curveEditor(k,set){
+  const S=150,lo=-.45,hi=1.65,X=x=>12+x*(S-24),Y=y=>S-(y-lo)/(hi-lo)*S,ns='http://www.w3.org/2000/svg';
+  const mk=(t,a)=>{const e=document.createElementNS(ns,t);for(const i in a)e.setAttribute(i,a[i]);return e};
+  const svg=mk('svg',{width:S,height:S,viewBox:`0 0 ${S} ${S}`,role:'img','aria-label':words(k.key)});
+  for(const y of [0,1])svg.append(mk('line',{x1:0,x2:S,y1:Y(y),y2:Y(y),stroke:'var(--line)'}));
+  const was=mk('path',{fill:'none',stroke:'var(--dim)','stroke-dasharray':'3 3',opacity:.7}),line=mk('path',{fill:'none',stroke:'var(--hot)','stroke-width':2.5});
+  const l1=mk('line',{stroke:'var(--dim)'}),l2=mk('line',{stroke:'var(--dim)'}),h=[0,1].map(()=>mk('circle',{r:8,fill:'var(--hot)',style:'cursor:grab'}));
+  svg.append(was,l1,l2,line,...h);
+  const d=v=>`M${X(0)} ${Y(0)}C${X(v[0])} ${Y(v[1])} ${X(v[2])} ${Y(v[3])} ${X(1)} ${Y(1)}`;
+  let cur=k.value;
+  const draw=(v,before)=>{cur=v;line.setAttribute('d',d(v));if(before)was.setAttribute('d',d(before));h.forEach((c,i)=>{c.setAttribute('cx',X(v[i*2]));c.setAttribute('cy',Y(v[i*2+1]))});
+    [[l1,0,0],[l2,1,1]].forEach(([l,i,o])=>{l.setAttribute('x1',X(o));l.setAttribute('y1',Y(o));l.setAttribute('x2',X(v[i*2]));l.setAttribute('y2',Y(v[i*2+1]))})};
+  h.forEach((c,i)=>{c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);busy=k.key};
+    c.onpointermove=e=>{if(busy!==k.key||!c.hasPointerCapture(e.pointerId))return;const r=svg.getBoundingClientRect(),v=[...cur];
+      v[i*2]=Math.round(Math.min(1,Math.max(0,(e.clientX-r.left-12)/(S-24)))*100)/100;v[i*2+1]=Math.round(Math.min(hi,Math.max(lo,lo+(1-(e.clientY-r.top)/S)*(hi-lo)))*100)/100;draw(v);set(v)};
+    c.onpointerup=c.onpointercancel=()=>busy=null});
+  const wrap=el('div',{className:'curve'},svg,el('div',{className:'row',style:'flex:1;min-width:200px'},...Object.entries(presets).map(([n,v])=>el('button',{className:'small',textContent:n,onclick:()=>{draw(v);set(v)}}))));
+  return{wrap,draw};
+}
+// range picks slider ends around the default when the game sets no limits.
+function range(k){
+  let[lo,hi]=k.limits||[];
+  if(hi===undefined){const d=k.def[0];if(d===0)[lo,hi]=k.unit==='px'?[-20,20]:[-1,1];else[lo,hi]=d>0?[0,d*3]:[d*3,0]}
+  const step=10**Math.floor(Math.log10((hi-lo)/100));
+  return{min:lo,max:+hi.toFixed(6),step};
+}
+function row(k){
+  const label=words(k.key.slice(k.key.indexOf('.')+1)),set=v=>{edited[k.key]=Date.now();send('set',{key:k.key,value:v})};
+  const was=el('span',{className:'was'}),undo=el('button',{className:'small',textContent:'Undo',onclick:()=>{edited[k.key]=0;send('undo',{key:k.key})}});
+  const top=el('div',{className:'top'},el('b',{textContent:label,title:k.key+'\n'+k.where}),was,undo),card=el('div',{className:'knob'},top);
+  let show;
+  if(k.kind==='curve'){const c=curveEditor(k,set);card.append(c.wrap);show=c.draw}
+  else if(k.kind==='color'){
+    const c=el('input',{type:'color',ariaLabel:label}),a=el('input',{type:'range',min:0,max:255,step:1,ariaLabel:label+', how solid',style:'width:120px'});
+    const go=()=>{busy=k.key;const n=parseInt(c.value.slice(1),16);set([n>>16,n>>8&255,n&255,+a.value])};
+    c.oninput=a.oninput=go;c.onchange=a.onchange=()=>busy=null;
+    top.append(c,el('span',{className:'dim',textContent:'Solid'}),a);show=v=>{c.value=hex(v);a.value=v[3]};
+  }else{
+    const g=range(k),n=el('input',{type:'number',step:g.step,ariaLabel:label,...(k.limits?{min:g.min,max:g.max}:{})}),r=el('input',{type:'range',...g,ariaLabel:label});
+    r.oninput=()=>{busy=k.key;n.value=r.value;set([+r.value])};r.onchange=()=>busy=null;
+    n.onchange=()=>{if(n.value!=='')set([+n.value])};
+    top.append(n,el('span',{className:'unit',textContent:k.unit||''}));card.append(r);
+    show=v=>{r.value=v[0];if(document.activeElement!==n)n.value=fmt(v[0])};
+  }
+  return{card,was,undo,show};
+}
+// Values used only in part of a clip belong to what happens in it, so they come
+// first. The rest is on screen all the time.
+const isMoment=k=>st.cur>=0&&k.part>0&&k.part<.9;
+let layout='';
+function build(){
+  const groups=[['Changes in this clip',k=>isMoment(k)],['On screen all the time',k=>!isMoment(k)&&(k.part>0||st.cur<0)],['Not used in this clip',k=>!isMoment(k)&&!(k.part>0||st.cur<0)]];
+  const find=$('#find').value.toLowerCase(),plan=[];
+  for(const[title,has]of groups){
+    const ks=st.knobs.filter(k=>has(k)&&(!find||(k.key+' '+words(k.key)).toLowerCase().includes(find))&&($('#all').checked||title!=='Not used in this clip'||find||!same(k.value,k.before)));
+    // Sections that only hold colors are long, so they come last.
+    const section=k=>k.key.split('.')[0],late=k=>ks.every(o=>section(o)!==section(k)||o.kind==='color');
+    if(ks.length){const rank=new Map(ks.map(k=>[k,(late(k)?'1':'0')+k.key]));plan.push([title,ks.sort((a,b)=>rank.get(a)<rank.get(b)?-1:1)])}
+  }
+  const now=JSON.stringify([clipShown,plan.map(([t,ks])=>[t,ks.map(k=>k.key)])]);
+  if(now===layout||busy)return;
+  layout=now;
+  const box=$('#knobs'),keep=document.activeElement;box.textContent='';
+  if(!plan.length)box.append(el('p',{className:'dim',textContent:st.linked?(st.knobs.length?'No value matches.':'Waiting for the game to use a value…'):'This game does not use the feel package, so there is nothing to tune yet.'}));
+  for(const[title,ks]of plan){
+    box.append(el('h2',{textContent:title}));let section='';
+    for(const k of ks){const s=k.key.split('.')[0];if(s!==section){section=s;box.append(el('h3',{textContent:words(s)}))}box.append((rows[k.key]||=row(k)).card)}
+  }
+  if(box.contains(keep))keep.focus({preventScroll:true});
+}
+async function poll(){
+  if(asking)return;asking=true;
+  try{st=await(await fetch('/api/state')).json();render()}catch(e){if(e instanceof TypeError&&/fetch|load/i.test(e.message)){$('#msg').hidden=false;$('#msg').textContent='The lab is closed. Start it again to go on.'}else console.error(e)}
+  asking=false;
+}
+function render(){
+  const s=st,live=s.cur<0,sec=n=>(n/s.tps).toFixed(2),shown=s.cur+(s.clips[s.cur]||'');
+  if(shown!==clipShown){clipShown=shown;$('#name').value=s.clips[s.cur]||''}
+  if(Object.keys(rows).length&&!s.knobs.length){rows={};layout=''}
+  const text=error||s.message||(s.missing?`This clip presses "${s.missing}", which is not on this screen. It was recorded on ${s.recorded}.`:'');
+  $('#msg').hidden=!text;$('#msg').textContent=text;
+  $('#live').setAttribute('aria-pressed',live);
+  sync($('#clips'),s.clips.length,i=>el('button',{onclick:()=>send('open',{n:i})})).forEach((b,i)=>{b.textContent=s.clips[i];b.setAttribute('aria-pressed',i===s.cur)});
+  sync($('#sizes'),s.sizes.length,i=>el('button',{onclick:()=>send('size',{n:i})})).forEach((b,i)=>{b.textContent=s.sizes[i].name;b.setAttribute('aria-pressed',i===s.size)});
+  $('#moments').hidden=!live;$('#transport').hidden=$('#cliptools').hidden=$('#notebox').hidden=live;
+  if(live){
+    const m=s.moments||[],key=JSON.stringify([s.ready,m]);
+    if($('#moments').dataset.key!==key){$('#moments').dataset.key=key;
+      $('#moments').replaceChildren(el('span',{className:'dim',textContent:!s.ready?'Starting the game…':m.length?'Loop what just happened:':'Play in the game window. Everything you press shows up here, ready to loop.'}),
+        ...m.map((x,i)=>el('button',{textContent:x.name,onclick:()=>send('moment',{n:i})})),
+        ...(s.ready?[2,4,8].map(n=>el('button',{className:'small',textContent:`Last ${n} s`,onclick:()=>send('keep',{n})})):[]))}
+  }else{
+    $('#play').textContent=s.run?'Pause':'Play';
+    $('#time').max=s.len;if(!scrubbing)$('#time').value=s.pos;
+    $('#clock').textContent=sec(s.pos)+' / '+sec(s.len)+' s';
+    const key=JSON.stringify([s.marks,s.len]);
+    if(key!==drawnMarks){drawnMarks=key;$('#marks').replaceChildren(...s.marks.filter(m=>m.tick<=s.len).map(m=>el('span',{textContent:m.name==='Press'?'▾':'▾ '+m.name,style:`left:calc(242px + (100% - 342px)*${m.tick/s.len})`})))}
+    const notes=s.notes||[],nk=JSON.stringify([s.cur,notes]);
+    if($('#notes').dataset.key!==nk){$('#notes').dataset.key=nk;$('#notes').replaceChildren(...notes.map((n,i)=>el('div',{className:'row',style:'margin-top:8px'},el('span',{className:'grow',textContent:`${n.at_seconds} s: ${n.text}`}),el('button',{className:'small',textContent:'Remove',onclick:()=>send('unnote',{n:i})}))))}
+  }
+  [...$('#speeds').children].forEach(b=>{b.setAttribute('aria-pressed',+b.dataset.v===s.speed);b.disabled=live});
+  $('#a').setAttribute('aria-pressed',s.showBefore);$('#b').setAttribute('aria-pressed',!s.showBefore);
+  build();
+  for(const k of s.knobs){const r=rows[k.key];if(!r)continue;const ch=!same(k.value,k.before);
+    r.card.classList.toggle('changed',ch);r.undo.hidden=!ch;r.was.textContent=ch&&k.kind==='number'?'was '+fmt(k.before[0]):'';
+    if(busy!==k.key&&Date.now()-(edited[k.key]||0)>500)r.show(k.value,k.before)}
+  $('#saved').textContent=`Every change is saved to ${s.file} as you make it, and the game reads that file. "Before" is the last commit.`;
+  const out=JSON.stringify(s.share,null,2);if($('#out').value!==out)$('#out').value=out;
+  $('#undoall').disabled=!s.share.changes.length;
+}
+for(const[v,t]of[[.1,'1/10 speed'],[.25,'1/4'],[.5,'1/2'],[1,'Full']]){const b=el('button',{textContent:t,onclick:()=>send('speed',{n:v})});b.dataset.v=v;$('#speeds').append(b)}
+$('#live').onclick=()=>send('play');
+$('#play').onclick=()=>send('run',{on:!st.run});
+$('#back').onclick=()=>send('seek',{n:st.pos-1});$('#fwd').onclick=()=>send('seek',{n:st.pos+1});
+$('#time').oninput=e=>{scrubbing=true;send('seek',{n:+e.target.value})};$('#time').onchange=()=>scrubbing=false;
+$('#a').onclick=()=>send('before',{on:true});$('#b').onclick=()=>send('before',{on:false});
+document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>send(b.dataset.op,{n:+b.dataset.n}));
+$('#name').onchange=e=>send('rename',{text:e.target.value});
+$('#delete').onclick=()=>{if(confirm(`Delete the clip "${st.clips[st.cur]}"?`))send('delete')};
+$('#undoall').onclick=()=>{if(confirm('Undo every change since the last commit?'))send('undoAll')};
+$('#rebuild').onclick=()=>send('rebuild');
+$('#all').onchange=$('#find').oninput=()=>build();
+const addNote=()=>{const t=$('#note').value;if(t.trim()){$('#note').value='';send('note',{text:t})}};
+$('#addnote').onclick=addNote;$('#note').onkeydown=e=>{if(e.key==='Enter')addNote()};
+$('#copy').onclick=async e=>{await navigator.clipboard.writeText($('#out').value);e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy changes',1500)};
+document.onkeydown=e=>{if(!st||st.cur<0||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return;if(e.key===' '){e.preventDefault();$('#play').click()}if(e.key==='ArrowLeft')$('#back').click();if(e.key==='ArrowRight')$('#fwd').click()};
+poll();setInterval(poll,100);
+</script>
+</html>

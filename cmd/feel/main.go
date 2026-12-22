@@ -1,0 +1,151 @@
+// Command feel opens the feel lab for an Ebitengine game. It runs the game,
+// loops short clips of it, and serves a page of controls for every value the
+// game reads through the feel package.
+//
+// Run it from the game's module:
+//
+//	go run github.com/ktkennychow/feel/cmd/feel [flags] ./cmd/mygame
+//
+// Games that do not use the feel package can still be played, recorded and
+// looped, but have nothing to tune.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/hajimehoshi/ebiten/v2"
+
+	"github.com/ktkennychow/feel/internal/values"
+)
+
+func main() {
+	log.SetFlags(0)
+	valuesFlag := flag.String("values", "feel.json", "file of tuned values that the game embeds")
+	clipsFlag := flag.String("clips", "feel-clips.json", "file of recorded clips")
+	addr := flag.String("addr", "127.0.0.1:7788", "address of the page")
+	window := flag.String("window", "", "size of the Desktop screen, such as 640x480")
+	hidden := flag.Bool("hidden", false, "do not show the window or open the page")
+	flag.Parse()
+	if flag.NArg() > 1 {
+		log.Fatal("usage: feel [flags] [package]")
+	}
+	pkg := "."
+	if flag.NArg() == 1 {
+		pkg = flag.Arg(0)
+	}
+	if *window != "" {
+		if n, err := fmt.Sscanf(*window, "%dx%d", &sizes[0].W, &sizes[0].H); n != 2 || err != nil || sizes[0].W < 1 || sizes[0].H < 1 {
+			log.Fatalf("-window %q is not a size like 640x480", *window)
+		}
+	}
+	if err := runLab(pkg, *valuesFlag, *clipsFlag, *addr, *hidden); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func runLab(pkg, valuesFile, clipsFile, addr string, hidden bool) error {
+	l := &lab{pkg: pkg, cmds: make(chan func(), 64), spawned: make(chan started, 8), shot: make(chan []byte, 1), speed: 1}
+	l.valuesPath, _ = filepath.Abs(valuesFile)
+	l.clipPath, _ = filepath.Abs(clipsFile)
+	b, err := os.ReadFile(l.valuesPath)
+	if errors.Is(err, os.ErrNotExist) {
+		b, err = []byte("{}"), nil
+	}
+	if err != nil {
+		return err
+	}
+	l.onDisk = string(b)
+	if l.tuned, err = values.Parse(b); err != nil {
+		return err
+	}
+	l.before = committed(l.valuesPath, b)
+	if l.clips, err = loadClips(l.clipPath); err != nil {
+		return err
+	}
+
+	if l.dir, err = os.MkdirTemp("", "feel"); err != nil {
+		return err
+	}
+	defer os.RemoveAll(l.dir)
+	log.Print("Building the game…")
+	if l.bin, err = build(pkg, l.dir); err != nil {
+		return err
+	}
+
+	url := "http://" + addr
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("is another lab open? %w", err)
+	}
+	go func() { log.Fatal(l.serve(ln, addr)) }()
+	log.Print("Controls: ", url)
+	ebiten.SetWindowTitle("Feel lab")
+	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	ebiten.SetRunnableOnUnfocused(true)
+	ebiten.SetWindowVisible(!hidden)
+	if !hidden {
+		openPage(url)
+	}
+	l.open(playing)
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() { <-stop; l.cmds <- func() { l.closing = true } }()
+
+	err = ebiten.RunGame(l)
+	if !l.dirtyAt.IsZero() {
+		l.dirtyAt = l.dirtyAt.Add(-time.Second)
+		l.sync()
+	}
+	return err
+}
+
+// committed returns the values of the last commit, so that the page can show
+// what changed since. Outside git it falls back to the file as it is now.
+func committed(path string, now []byte) map[string]values.Value {
+	cmd := exec.Command("git", "show", "HEAD:./"+filepath.Base(path))
+	cmd.Dir = filepath.Dir(path)
+	if b, err := cmd.Output(); err == nil {
+		if v, err := values.Parse(b); err == nil {
+			return v
+		}
+	}
+	v, _ := values.Parse(now)
+	return v
+}
+
+// build compiles the game so that the lab can drive it.
+func build(pkg, dir string) (string, error) {
+	f, err := os.CreateTemp(dir, "game*.exe")
+	if err != nil {
+		return "", err
+	}
+	_ = f.Close()
+	out, err := exec.Command("go", "build", "-tags", "ebitenginevmguest", "-o", f.Name(), pkg).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("the game did not build:\n%s", strings.TrimSpace(string(out)))
+	}
+	return f.Name(), nil
+}
+
+func openPage(url string) {
+	switch runtime.GOOS {
+	case "darwin":
+		_ = exec.Command("open", url).Start()
+	case "windows":
+		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+	default:
+		_ = exec.Command("xdg-open", url).Start()
+	}
+}
