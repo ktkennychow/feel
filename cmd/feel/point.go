@@ -319,9 +319,19 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 
 		// Some values are only read in Update, so only a whole replay shows them.
 		later := slices.DeleteFunc(slices.Clone(knobs), func(k wire.Knob) bool { return k.Kind == "color" || p.masks[k.Key] != nil })
-		slices.SortStableFunc(later, func(a, b wire.Knob) int { return cmp.Compare(min(1, len(b.Unit)), min(1, len(a.Unit))) })
-		for start, i := time.Now(), 0; i < len(later) && time.Since(start) < replays; i++ {
-			if err := fresh(with(later[i])); err != nil {
+		start := time.Now()
+		// replay tries values together, and splits them only when something moved.
+		// Most sounds are cleared in one replay that way.
+		var replay func(knobs []wire.Knob) error
+		replay = func(knobs []wire.Knob) error {
+			if len(knobs) == 0 || time.Since(start) > replays {
+				return nil
+			}
+			other := maps.Clone(values)
+			for _, k := range knobs {
+				other[k.Key] = nudge(k, current(k))
+			}
+			if err := fresh(other); err != nil {
 				return err
 			}
 			if err := take(0); err != nil {
@@ -331,9 +341,29 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 			if err != nil {
 				return err
 			}
-			record(later[i], pictures[0], "replay")
+			if len(knobs) == 1 {
+				record(knobs[0], pictures[0], "replay")
+				return nil
+			}
+			if _, n := differ(base, pictures[0], noise); n == 0 {
+				return nil
+			}
+			half := len(knobs) / 2
+			if err := replay(knobs[:half]); err != nil {
+				return err
+			}
+			return replay(knobs[half:])
 		}
-		return nil
+		// A size or a time likely shows, so each gets a replay of its own.
+		var others []wire.Knob
+		for _, k := range later {
+			if k.Unit == "" {
+				others = append(others, k)
+			} else if err := replay([]wire.Knob{k}); err != nil {
+				return err
+			}
+		}
+		return replay(others)
 	}
 }
 
