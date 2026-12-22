@@ -172,11 +172,11 @@ func (l *lab) state(find string) map[string]any {
 		}
 		versions = append(versions, versionState{v, changes})
 	}
-	history := slices.DeleteFunc(append([]*entry{}, l.log...), func(e *entry) bool { return e.Do == "note" || e.Do == "unnote" || e.Do == "answer" })
+	history := slices.DeleteFunc(append([]*entry{}, l.log...), func(e *entry) bool { return e.Do == "note" || e.Do == "unnote" || e.Do == "answer" || e.Do == "point" })
 	m := map[string]any{
 		"showing": cmp.Or(l.showing, "yours"), "versions": versions, "last": l.settled(), "history": history[max(0, len(history)-40):],
 		"game": l.pkg, "knobs": rows, "clips": names, "cur": l.cur, "sizes": sizes, "size": l.size, "run": l.run, "speed": l.speed,
-		"showBefore": l.showing == "before", "message": cmp.Or(l.trouble, l.versionTrouble, l.message), "missing": l.missing, "ready": l.active != nil,
+		"showBefore": l.showing == "before", "message": cmp.Or(l.trouble, l.versionTrouble, l.message), "missing": l.missing, "ready": l.active != nil, "point": l.point,
 		"linked": l.active == nil || l.active.link != nil, "pace": l.pace, "tps": l.tps(), "share": l.share(), "file": rel(l.valuesPath),
 	}
 	if l.active != nil {
@@ -226,7 +226,7 @@ type request struct {
 var errStarting = errors.New("the game is still starting")
 
 const commands = "play, open, size, rebuild, press, keep, moment, set, undo, undoAll, before, show, try, take, drop, name, " +
-	"back, forward, restore, run, speed, seek, start, end, rename, delete, note, answer, unnote"
+	"back, forward, restore, run, speed, seek, start, end, rename, delete, note, answer, unnote, point, glow"
 
 func (l *lab) do(r request) error {
 	c, i := l.clip(), int(r.N)
@@ -249,6 +249,7 @@ func (l *lab) do(r request) error {
 		l.abandon()
 		if l.pace = (pace{}); string(r.On) == "true" {
 			l.run = true
+			l.unpoint()
 		} else {
 			l.pause()
 		}
@@ -336,6 +337,25 @@ func (l *lab) do(r request) error {
 		}
 	case "note", "answer", "unnote":
 		return l.annotate(r)
+	case "point":
+		var on []float64
+		if r.On != nil {
+			if err := json.Unmarshal(r.On, &on); err != nil || len(on) != 2 {
+				return errors.New("on is a place: [x, y]")
+			}
+		}
+		switch {
+		case on == nil && r.Text == "":
+			l.unpoint()
+		case c == nil:
+			return fmt.Errorf("open a clip before %q", r.Op)
+		case l.active == nil:
+			return errStarting
+		default:
+			l.pointAt(r.by, on, r.Text)
+		}
+	case "glow":
+		return l.glow(r.Key)
 	case "seek", "start", "end", "rename", "delete":
 		if c == nil {
 			return fmt.Errorf("open a clip before %q", r.Op)
@@ -649,6 +669,14 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		unseen(w, r, func() (func(*job) error, error) { return l.filmStrip(r.URL.Query(), &out) }, func() {
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write(encode(out))
+		})
+	})
+	mux.HandleFunc("GET /api/at", func(w http.ResponseWriter, r *http.Request) {
+		p := &pointing{}
+		unseen(w, r, func() (func(*job) error, error) { return l.at(r.URL.Query(), p) }, func() {
+			p.Done = true
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(p)
 		})
 	})
 	return http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

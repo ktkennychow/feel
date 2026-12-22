@@ -116,6 +116,7 @@ type lab struct {
 	pace    pace
 
 	jobs     []*job          // the first one runs
+	point    *pointing       // the spot the person pointed at
 	shots    []chan<- []byte // who waits for a picture
 	waiters  []*waiter
 	builds   int // rebuilds asked for
@@ -164,6 +165,7 @@ func (l *lab) open(i int) {
 	l.rec, l.typed, l.moments, l.marks, l.missing = nil, nil, nil, nil, ""
 	l.run, l.ticks, l.used, l.pace = true, 0, map[string]int{}, pace{}
 	l.again, l.changedAt, l.sent = false, time.Time{}, nil
+	l.unpoint()
 	l.retire(&l.active)
 	l.retire(&l.warm)
 	l.spawning = false
@@ -504,6 +506,9 @@ func (l *lab) step() error {
 	}
 	g := l.active
 	l.hear(g)
+	if l.cur != playing {
+		l.control()
+	}
 	if err := g.sess.Err(); err != nil {
 		l.open(l.cur)
 		l.message = "The game stopped: " + err.Error()
@@ -710,6 +715,7 @@ func (l *lab) Draw(screen *ebiten.Image) {
 	op.GeoM.Scale(k, k)
 	op.GeoM.Translate(ox, oy)
 	screen.DrawImage(l.active.img, op)
+	l.mark(screen)
 	if len(l.shots) > 0 {
 		b := picture(l.active.img)
 		for _, c := range l.shots {

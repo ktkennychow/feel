@@ -41,6 +41,11 @@ type entry struct {
 	Clip    string  `json:"clip,omitempty"`
 	Tick    *int    `json:"tick,omitempty"`
 
+	// What somebody pointed at, and the values behind it.
+	On      []float64 `json:"on,omitempty"`
+	Element string    `json:"element,omitempty"`
+	Keys    []string  `json:"keys,omitempty"`
+
 	ver     *version // ids are used again, so the version itself is kept
 	turn    string
 	updated time.Time

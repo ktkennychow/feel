@@ -132,7 +132,7 @@ func (l *lab) effect(r request) func() (int, string) {
 	}
 	switch r.Op {
 	case "open", "size", "play", "keep", "moment", "start", "delete", "set", "undo", "undoAll", "before",
-		"show", "take", "drop", "back", "forward", "restore":
+		"show", "take", "drop", "back", "forward", "restore", "point":
 		return seen(l.calm)
 	case "seek":
 		// A later seek or another clip replaces this one and ends the wait too.
