@@ -78,6 +78,7 @@ type lab struct {
 	speed   float64
 	message string
 	closing bool
+	mute    bool
 
 	active, warm *guest
 	gen          int
@@ -539,6 +540,15 @@ func (l *lab) record() {
 	}
 }
 
+// volume is 0 in a hidden lab. Its sounds still play, because a game may wait
+// for one to end.
+func (l *lab) volume(s *vmhost.GuestAudioStream) float64 {
+	if l.mute {
+		return 0
+	}
+	return min(1, s.Volume())
+}
+
 // sound plays what the game plays.
 func (l *lab) sound(silent bool) {
 	g := l.active
@@ -549,7 +559,7 @@ func (l *lab) sound(silent bool) {
 			delete(g.players, s)
 			continue
 		}
-		p.SetVolume(min(1, s.Volume()))
+		p.SetVolume(l.volume(s))
 	}
 	for _, s := range g.streams {
 		if silent || g.players[s] != nil || !s.IsPlaying() {
@@ -568,7 +578,7 @@ func (l *lab) sound(silent bool) {
 			continue
 		}
 		p.SetBufferSize(time.Second / 20)
-		p.SetVolume(min(1, s.Volume()))
+		p.SetVolume(l.volume(s))
 		p.Play()
 		g.players[s] = p
 	}

@@ -39,7 +39,7 @@ func main() {
 	clipsFlag := flag.String("clips", "feel-clips.json", "file of recorded clips")
 	addr := flag.String("addr", "127.0.0.1:7788", "address of the page")
 	window := flag.String("window", "", "size of the Desktop screen, such as 640x480")
-	hidden := flag.Bool("hidden", false, "do not show the window or open the page")
+	hidden := flag.Bool("hidden", false, "do not show the window, open the page or play sound")
 	flag.Parse()
 	if flag.NArg() > 1 {
 		log.Fatal("usage: feel [flags] [package]")
@@ -59,7 +59,7 @@ func main() {
 }
 
 func runLab(pkg, valuesFile, clipsFile, addr string, hidden bool) error {
-	l := &lab{pkg: pkg, cmds: make(chan func(), 64), spawned: make(chan started, 1), speed: 1}
+	l := &lab{pkg: pkg, cmds: make(chan func(), 64), spawned: make(chan started, 1), speed: 1, mute: hidden}
 	var endGames context.CancelFunc
 	l.ctx, endGames = context.WithCancel(context.Background())
 	defer endGames()
