@@ -119,6 +119,7 @@ go vet ./... && go vet -tags ebitenginevmguest . && go test ./...
 |---|---|
 | `.` | The library that games import. `link.go` is only in a game the lab runs. |
 | `cmd/feel` | The lab: the program, its HTTP server and the page. |
+| `examples/door` | A tiny game to try the lab on, with a clip. Its first comment has the command. |
 | `internal/values` | Reading and writing `feel.json`. |
 | `internal/wire` | The messages between a game and the lab. |
 
