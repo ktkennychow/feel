@@ -2,7 +2,7 @@
 
 Tune how an [Ebitengine](https://ebitengine.org) game feels, by hand and while it runs: animation, look and sound.
 
-The feel lab runs your game in a window, loops the moment you want to work on, and gives you a control for every value that moment uses. What you change is saved to one file, `feel.json`, which the game reads.
+The feel lab runs your game in a window, loops the moment you want to work on, and gives you a knob or another control for every value that moment uses. What you change is saved to one file, `feel.json`, which the game reads.
 
 ## Use it in a game
 
@@ -70,6 +70,7 @@ Every step is optional. A game that does nothing at all can still be played, rec
 - Values that only this moment uses come first. The rest of the screen follows.
 - "Before" and "Now" switch between the last commit and your changes.
 - Add notes to a clip for things no control can fix.
+- A script can get a film strip: one picture that shows several moments of a clip, side by side.
 - After a code change, choose "Rebuild after a code change".
 
 ## Files to share
@@ -83,15 +84,21 @@ Both are small, sorted and easy to review. "Copy changes" gives a summary with o
 
 You can edit `feel.json` by hand while the lab is open. The lab picks the change up within a second and keeps it when it saves its own.
 
-Flags: `-values` and `-clips` choose other files, `-window 640x480` sets the size of the Desktop screen, `-addr` moves the page.
+Flags: `-values` and `-clips` choose other files, `-window 640x480` sets the size of the Desktop screen, `-addr` moves the page, and `-hidden` runs the lab without a window, page or sound.
 
 ## For scripts and agents
 
-The page uses three addresses, and a script can use them too:
+Everything the page does, a script or a coding agent can do too, over HTTP. [AGENTS.md](AGENTS.md) lists the commands, the pictures and an example.
 
-- `GET /api/state`: everything the page shows. `pace` counts the pictures shown since the clip opened, and how many came late.
-- `GET /api/frame.png`: the picture on screen now.
-- `POST /api/do` with an `X-Feel: 1` header: one command, such as `{"op":"set","key":"tile.radius","value":[12]}`, `{"op":"open","n":0}` or `{"op":"seek","n":30}`. All commands are in `cmd/feel/server.go`.
+## Versions
+
+To install one version:
+
+```sh
+go get github.com/ktkennychow/feel@v0.1.0
+```
+
+The game and the lab always use the same version, because both come from the game's `go.mod`. While the version starts with `0.`, a new minor version (`0.2.0`) may change the API or the files. A patch (`0.1.1`) never does. [CHANGELOG.md](CHANGELOG.md) says what changed.
 
 ## Good to know
 
@@ -110,7 +117,7 @@ go vet ./... && go vet -tags ebitenginevmguest . && go test ./...
 
 To try a change in a game before you publish it, run `go work init . ../feel` in the game's folder. Delete `go.work` afterwards, and keep it out of git.
 
-Keep every game's names out of this repository. Whatever only one game needs belongs in that game.
+[AGENTS.md](AGENTS.md) has the rules for changes and the release steps.
 
 ## License
 
