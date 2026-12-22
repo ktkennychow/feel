@@ -40,7 +40,7 @@ summary{cursor:pointer;color:var(--dim);margin:10px 0 6px;width:max-content}
 .clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 h3{grid-column:1/-1;font-size:12px;margin:8px 0 0;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line)}
 /* One shared set of columns, so that short sections can sit side by side. */
-.grid{display:grid;grid-template-columns:repeat(var(--cols,6),minmax(0,1fr));column-gap:6px}
+.grid{display:grid;grid-template-columns:repeat(var(--cols,6),minmax(0,1fr));gap:6px}
 .sec{display:grid;grid-template-columns:subgrid;grid-column:span min(var(--n),var(--cols,6));grid-template-rows:auto;grid-auto-rows:max-content;row-gap:6px;align-content:start;padding-bottom:2px}
 .knob{position:relative;min-width:0;height:118px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 2px;display:grid;grid-template-rows:30px 48px 28px;justify-items:center;align-items:center}
 .knob.changed{border-color:var(--hot)}

@@ -219,7 +219,7 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 		if p.on != "" {
 			i := slices.IndexFunc(elements, func(e wire.Element) bool { return e.ID == p.on })
 			if i < 0 {
-				return badRequest{notOnScreen(p.on)}
+				return badRequest{g.screen.missing(p.on)}
 			}
 			// All of an element is meant, and not what is next to it.
 			e := elements[i]

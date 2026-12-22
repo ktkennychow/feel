@@ -181,6 +181,7 @@ func (l *lab) state(find string) map[string]any {
 	}
 	if l.active != nil {
 		m["pos"] = l.active.pos
+		m["screen"] = []int{l.active.screen.W, l.active.screen.H}
 	}
 	if c := l.clip(); c != nil {
 		marks := slices.Clone(l.marks)
@@ -311,7 +312,7 @@ func (l *lab) do(r request) error {
 		// not said what is on its screen may still have it.
 		if g := l.active; len(l.typed) == 0 && g.screen.W > 0 || g.link == nil {
 			if _, _, ok := g.screen.find(event{On: r.Text}, g.w, g.h); !ok {
-				return notOnScreen(r.Text)
+				return g.screen.missing(r.Text)
 			}
 		}
 		l.press(r.Text)

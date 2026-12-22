@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -613,7 +614,7 @@ func (l *lab) record() {
 		l.typed = l.typed[1:]
 		ex, ey, ok := g.screen.find(e, g.w, g.h)
 		if e.Kind == "move" && !ok {
-			l.message = notOnScreen(e.On).Error()
+			l.message = g.screen.missing(e.On).Error()
 			l.typed, l.pressErr = nil, l.message
 			break
 		}
@@ -803,7 +804,16 @@ func (l *lab) keep(name string, start, end int) {
 	l.open(len(l.clips) - 1)
 }
 
-func notOnScreen(id string) error { return fmt.Errorf("%q is not on this screen", id) }
+func (s screen) missing(id string) error {
+	ids := make([]string, len(s.Elements))
+	for i, e := range s.Elements {
+		ids[i] = e.ID
+	}
+	if len(ids) == 0 {
+		return fmt.Errorf("%q is not on this screen, and the game names nothing else on it", id)
+	}
+	return fmt.Errorf("%q is not on this screen. On it: %s", id, strings.Join(ids, ", "))
+}
 
 // press presses an element of the game as if the person had.
 func (l *lab) press(id string) {

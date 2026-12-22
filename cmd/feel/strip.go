@@ -64,7 +64,7 @@ func cropRect(s screen, iw, ih int, what string) (image.Rectangle, error) {
 		e := s.Elements[i]
 		r = [4]float64{e.X - e.W/4, e.Y - e.H/4, e.W * 1.5, e.H * 1.5}
 	} else {
-		return image.Rectangle{}, notOnScreen(what)
+		return image.Rectangle{}, s.missing(what)
 	}
 	k, ox, oy := s.place(float64(iw), float64(ih))
 	at := func(v, off float64) int { return int(math.Round(off + v*k)) }
