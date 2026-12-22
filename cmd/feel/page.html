@@ -118,10 +118,19 @@ textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-
 </main>
 <script>
 const $=s=>document.querySelector(s), el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
-let st=null, rows={}, scrubbing=false, busy=null, edited={}, asking=false, clipShown='', drawnMarks='', error='';
+let st=null, rows={}, scrubbing=false, busy=null, edited={}, waits={}, asking=false, clipShown='', drawnMarks='', error='';
 // Commands go one after another, so that a drag cannot arrive out of order. "now" keeps the server from holding each one.
-let queue=Promise.resolve();
-const send=(op,x={})=>queue=queue.then(async()=>{try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'1'},body:JSON.stringify({op,now:true,...x})});error=r.ok?'':await r.text()}catch{}poll()});
+// While a drag waits its turn, its next step takes its place, so that the game never falls behind the hand.
+let queue=Promise.resolve(),last={};
+const send=(op,x={})=>{
+  const drag=op==='set'||op==='seek'?op+x.key:'';
+  if(drag&&last.drag===drag){last.x=x;return last.sent}
+  const mine=last={drag,x};
+  return mine.sent=queue=queue.then(async()=>{
+    if(last===mine)last={};
+    let ok=false;
+    try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'1'},body:JSON.stringify({op,now:true,...mine.x})});ok=r.ok;error=ok?'':await r.text()}catch{}
+    poll();return ok})};
 const fmt=v=>String(Math.round(v*1000)/1000), same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const words=s=>{s=s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[._-]+/g,' ').toLowerCase();return s[0].toUpperCase()+s.slice(1)};
 const hex=v=>'#'+v.slice(0,3).map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');
@@ -190,8 +199,8 @@ function dial(key,label,g,unit,set,undo,face){
   return{knob,num,show,get value(){return value}};
 }
 function row(k){
-  const label=words(k.key.slice(k.key.indexOf('.')+1)),set=v=>{edited[k.key]=Date.now();send('set',{key:k.key,value:v})};
-  const revert=()=>{if(!card.classList.contains('changed'))return;edited[k.key]=0;send('undo',{key:k.key})};
+  const label=words(k.key.slice(k.key.indexOf('.')+1)),set=v=>{waits[k.key]=(waits[k.key]||0)+1;send('set',{key:k.key,value:v}).then(()=>{waits[k.key]--;edited[k.key]=Date.now()})};
+  const revert=()=>{if(!card.classList.contains('changed'))return;send('undo',{key:k.key}).then(()=>edited[k.key]=0)};
   const name=el('b',{className:'name',textContent:label,title:k.key+'\n'+k.where}),was=el('span',{className:'was'});
   const undo=el('button',{className:'undo',textContent:'↺',ariaLabel:'Undo '+label,title:'Undo',onclick:revert}),card=el('div',{className:'knob'});
   let show;
@@ -279,7 +288,7 @@ function render(){
   for(const k of s.knobs){const r=rows[k.key];if(!r)continue;const ch=!same(k.value,k.before);
     r.card.classList.toggle('changed',ch);const was=ch&&k.kind==='number'?'was\n'+fmt(k.before[0]):'';if(r.was.textContent!==was)r.was.textContent=was;
     // Draw again only for news, or after the person let go of this value.
-    if(busy===k.key||Date.now()-(edited[k.key]||0)<=500)r.drawn=null;else{const now=k.value+'|'+k.before;if(r.drawn!==now){r.drawn=now;r.show(k.value,k.before)}}}
+    if(busy===k.key||waits[k.key]||Date.now()-(edited[k.key]||0)<=500)r.drawn=null;else{const now=k.value+'|'+k.before;if(r.drawn!==now){r.drawn=now;r.show(k.value,k.before)}}}
   $('#saved').textContent=`Every change is saved to ${s.file} as you make it, and the game reads that file. "Before" is the last commit.`;
   const out=JSON.stringify(s.share,null,2);if($('#out').value!==out)$('#out').value=out;
   $('#undoall').disabled=!s.share.changes.length;
@@ -297,7 +306,7 @@ $('#undoall').onclick=()=>{if(confirm('Undo every change since the last commit?'
 $('#rebuild').onclick=()=>send('rebuild');
 new ResizeObserver(([e])=>$('#knobs').style.setProperty('--cols',Math.max(2,Math.floor((e.contentRect.width+6)/110)))).observe($('#knobs'));
 $('#all').onchange=$('#find').oninput=()=>build();
-const addNote=()=>{const t=$('#note').value;if(t.trim()){$('#note').value='';send('note',{text:t})}};
+const addNote=async()=>{const t=$('#note').value;if(t.trim()){$('#note').value='';if(!await send('note',{text:t}))$('#note').value||=t}};
 $('#addnote').onclick=addNote;$('#note').onkeydown=e=>{if(e.key==='Enter')addNote()};
 $('#copy').onclick=async e=>{await navigator.clipboard.writeText($('#out').value);e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy changes',1500)};
 document.onkeydown=e=>{if(!st||st.cur<0||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return;if(e.key===' '){e.preventDefault();$('#play').click()}if(e.key==='ArrowLeft')$('#back').click();if(e.key==='ArrowRight')$('#fwd').click()};
