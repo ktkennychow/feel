@@ -139,10 +139,10 @@ func (l *lab) effect(r request) func() (int, string) {
 	switch r.Op {
 	case "open", "size", "play", "keep", "moment", "start", "delete", "set", "undo", "undoAll", "before",
 		"show", "take", "drop", "back", "forward", "restore":
-		return seen(func() bool { return true })
+		return seen(l.calm)
 	case "seek":
 		// A later seek or another clip replaces this one and ends the wait too.
-		return seen(func() bool { return l.seek < 0 })
+		return seen(func() bool { return l.seek < 0 && l.calm() })
 	case "rebuild":
 		n, built := l.builds, seen(func() bool { return true })
 		return func() (int, string) {

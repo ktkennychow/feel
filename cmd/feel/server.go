@@ -173,7 +173,7 @@ func (l *lab) state(find string) map[string]any {
 		}
 		versions = append(versions, versionState{v, changes})
 	}
-	history := slices.DeleteFunc(slices.Clone(l.log), func(e *entry) bool { return e.Do == "note" || e.Do == "unnote" || e.Do == "answer" })
+	history := slices.DeleteFunc(append([]*entry{}, l.log...), func(e *entry) bool { return e.Do == "note" || e.Do == "unnote" || e.Do == "answer" })
 	m := map[string]any{
 		"showing": cmp.Or(l.showing, "yours"), "versions": versions, "last": l.settled(), "history": history[max(0, len(history)-40):],
 		"game": l.pkg, "knobs": rows, "clips": names, "cur": l.cur, "sizes": sizes, "size": l.size, "run": l.run, "speed": l.speed,
@@ -247,6 +247,7 @@ func (l *lab) do(r request) error {
 		l.size = i
 		l.open(l.cur)
 	case "run":
+		l.abandon()
 		l.run, l.pace = string(r.On) == "true", pace{}
 	case "speed":
 		l.speed = min(max(r.N, 0.05), 2)
@@ -348,6 +349,7 @@ func (l *lab) edit(c *clip, r request) error {
 	i := int(r.N)
 	switch r.Op {
 	case "seek":
+		l.abandon()
 		l.run = false
 		l.seek = min(max(i, 0), c.End-c.Start)
 		return nil
@@ -619,7 +621,8 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 			busy := false
 			turn.Lock()
 			call(func() {
-				if busy = l.clip() != nil && len(l.waiters)+len(l.shots) > 0; !busy {
+				replaying := l.again || !l.changedAt.IsZero()
+				if busy = l.clip() != nil && (replaying || len(l.waiters)+len(l.shots) > 0); !busy {
 					later, err = l.filmStrip(ctx, r.URL.Query(), &out)
 				}
 			})

@@ -82,7 +82,9 @@ type lab struct {
 	seq  int    // number of the newest entry
 	made string // the version the last command was about
 
-	sent map[string][]float64 // what the game was last given
+	sent      map[string][]float64 // what the game was last given
+	changedAt time.Time            // when that changed, until the picture was made honest
+	again     bool                 // the waiting game is replaying to seek
 
 	clips   []*clip
 	cur     int // index in clips, or playing
@@ -160,6 +162,7 @@ func (l *lab) open(i int) {
 	l.cur, l.gen, l.seek, l.waited, l.acc = i, l.gen+1, -1, 0, 0
 	l.rec, l.typed, l.moments, l.marks, l.missing = nil, nil, nil, nil, ""
 	l.run, l.ticks, l.used, l.pace = true, 0, map[string]int{}, pace{}
+	l.again, l.changedAt, l.sent = false, time.Time{}, nil
 	l.retire(&l.active)
 	l.retire(&l.warm)
 	l.spawning = false
@@ -212,12 +215,44 @@ func (l *lab) push() {
 	if maps.EqualFunc(m, l.sent, slices.Equal) {
 		return
 	}
-	l.sent = m
+	l.sent, l.changedAt = m, time.Now()
 	for _, g := range []*guest{l.active, l.warm} {
 		if g != nil {
 			g.tell(wire.FromLab{Set: m})
 		}
 	}
+}
+
+// refresh replaces what was played with older values, once a knob has stopped.
+func (l *lab) refresh() {
+	l.changedAt = time.Time{}
+	c := l.clip()
+	if c == nil {
+		return
+	}
+	if l.warm != nil && l.warm.pos > 0 {
+		l.retire(&l.warm)
+	}
+	// Some values are only read in Update, so a paused picture needs a replay.
+	if !l.run && l.active != nil {
+		if l.seek < 0 {
+			l.seek = max(0, l.active.pos-c.Start)
+		}
+		l.again = true
+	}
+}
+
+// abandon stops a replay that something else is about to replace.
+func (l *lab) abandon() {
+	if l.again {
+		l.again, l.seek = false, -1
+		l.retire(&l.warm)
+	}
+}
+
+// calm reports whether the picture was made with the values the game has now.
+func (l *lab) calm() bool {
+	return l.cur == playing || l.run || (l.changedAt.IsZero() && !l.again)
 }
 
 // hire starts the game for the next replay, so that a loop never has to wait.
@@ -323,14 +358,19 @@ func (l *lab) ready() bool {
 	if c == nil {
 		return true
 	}
-	for until := time.Now().Add(2 * time.Millisecond); ; {
+	goal, budget := c.Start, 2*time.Millisecond
+	if l.again {
+		// The clip is paused, so there is time to spare, as for a seek.
+		goal, budget = c.Start+l.seek, 10*time.Millisecond
+	}
+	for until := time.Now().Add(budget); ; {
 		l.hear(g)
 		wait := false
 		switch {
 		case g.drawing:
 			wait = !g.sess.CompositeFrame()
 			g.drawing = wait
-		case g.pos >= c.Start:
+		case g.pos >= goal:
 			if g.sess.PendingTicks() == 0 {
 				return true
 			}
@@ -359,6 +399,8 @@ func (l *lab) ready() bool {
 				return false
 			}
 			time.Sleep(100 * time.Microsecond)
+		} else if time.Now().After(until) {
+			return false
 		}
 	}
 }
@@ -420,6 +462,9 @@ func (l *lab) step() error {
 		return ebiten.Termination
 	}
 	l.sync()
+	if !l.changedAt.IsZero() && time.Since(l.changedAt) > 250*time.Millisecond {
+		l.refresh()
+	}
 	l.hire()
 	l.welcome()
 	if l.warm != nil && l.warm.sess.Err() != nil {
@@ -459,6 +504,13 @@ func (l *lab) step() error {
 		l.pace.mark()
 	case l.seek >= 0:
 		silent = true
+		if l.again {
+			if ready {
+				l.swap()
+				g, l.again, l.seek = l.active, false, -1
+			}
+			break
+		}
 		target := c.Start + l.seek
 		if target < g.pos || (target == g.pos && g.sub > 0) {
 			if !ready {

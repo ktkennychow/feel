@@ -128,7 +128,7 @@ func (l *lab) remove(v *version) {
 
 // contents lists what a version holds, as values that appear in it.
 func (v *version) contents() []delta {
-	var out []delta
+	out := []delta{}
 	for _, key := range slices.Sorted(maps.Keys(v.Values)) {
 		val := v.Values[key]
 		out = append(out, delta{Key: key, To: val.Nums, color: val.Color})
