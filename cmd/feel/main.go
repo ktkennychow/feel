@@ -2,9 +2,10 @@
 // loops short clips of it, and serves a page of controls for every value the
 // game reads through the feel package.
 //
-// Run it from the game's module:
+// Add it to the game's module once, then run it from there:
 //
-//	go run github.com/ktkennychow/feel/cmd/feel [flags] ./cmd/mygame
+//	go get -tool github.com/ktkennychow/feel/cmd/feel
+//	go tool feel [flags] ./cmd/mygame
 //
 // Games that do not use the feel package can still be played, recorded and
 // looped, but have nothing to tune.

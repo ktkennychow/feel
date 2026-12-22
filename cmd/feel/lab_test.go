@@ -152,3 +152,10 @@ func TestTypedValueIsKeptWithinWhatTheGameCanUse(t *testing.T) {
 		}
 	}
 }
+
+func TestPathInsideALibraryStartsWithItsName(t *testing.T) {
+	got := rel("/home/me/go/pkg/mod/example.com/lib@v1.0.0/lib.go:12")
+	if want := "example.com/lib@v1.0.0/lib.go:12"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

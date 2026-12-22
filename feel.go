@@ -22,7 +22,7 @@
 //
 // Run the lab from the game's module with
 //
-//	go run github.com/ktkennychow/feel/cmd/feel ./cmd/mygame
+//	go tool feel ./cmd/mygame
 //
 // Nothing of the lab is compiled into a normal build of the game.
 package feel

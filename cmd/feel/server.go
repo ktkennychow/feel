@@ -98,7 +98,12 @@ func valueOr(m map[string]values.Value, k wire.Knob) values.Value {
 	return values.Value{Nums: k.Def, Color: k.Kind == "color"}
 }
 
+// rel shortens a path for people to read.
 func rel(path string) string {
+	// A value may be declared in a library, far from the game's own files.
+	if _, lib, ok := strings.Cut(filepath.ToSlash(path), "/pkg/mod/"); ok {
+		return lib
+	}
 	if wd, err := filepath.Abs("."); err == nil {
 		if r, err := filepath.Rel(wd, path); err == nil {
 			return r

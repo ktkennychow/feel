@@ -6,6 +6,13 @@ The feel lab runs your game in a window, loops the moment you want to work on, a
 
 ## Use it in a game
 
+Add the library and the lab to the game's module:
+
+```sh
+go get github.com/ktkennychow/feel
+go get -tool github.com/ktkennychow/feel/cmd/feel
+```
+
 **1. Wrap a value where the game uses it**, the way you would add a log line.
 
 ```go
@@ -51,7 +58,7 @@ Moments that no press starts can be named: `feel.Action("round won")`.
 **5. Open the lab** from the game's module.
 
 ```sh
-go run github.com/ktkennychow/feel/cmd/feel ./cmd/mygame
+go tool feel ./cmd/mygame
 ```
 
 Every step is optional. A game that does nothing at all can still be played, recorded and looped.
@@ -92,3 +99,15 @@ The page uses three addresses, and a script can use them too:
 - Nothing of the lab is in a normal build. There, reading a value is a map lookup.
 - A clip replays from the start of the game, so clips recorded in the first minutes loop best.
 - The lab uses Ebitengine's `exp/vmhost`, which is experimental. The game and the lab must use the same Ebitengine version (2.10 or later). The lab runs on macOS, Linux and Windows. It has only been tried on macOS.
+
+## Change feel itself
+
+```sh
+go vet ./... && go vet -tags ebitenginevmguest . && go test ./...
+```
+
+`link.go` is only built into a game that the lab runs, so it needs its own `go vet`.
+
+To try a change in a game before you publish it, run `go work init . ../feel` in the game's folder. Delete `go.work` afterwards, and keep it out of git.
+
+Keep every game's names out of this repository. Whatever only one game needs belongs in that game.
