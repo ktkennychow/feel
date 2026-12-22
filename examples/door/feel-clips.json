@@ -1,0 +1,8 @@
+[
+  {"name":"Open the door","size":"Desktop","start":0,"end":99,"events":[
+    {"tick":0,"do":"move","x":0.1078,"y":0.3542},
+    {"tick":8,"do":"move","x":0.5,"y":0.5,"on":"door"},
+    {"tick":9,"do":"down"},
+    {"tick":13,"do":"up"}
+  ]}
+]
