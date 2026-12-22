@@ -19,7 +19,7 @@ header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px so
 button,input,textarea,select{font:inherit;color:inherit}
 button,select,.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:34px;cursor:pointer;max-width:100%}
 header button{min-height:30px;padding:3px 9px}
-#undo,#redo{font-size:18px;line-height:20px;width:34px}
+#undo,#redo{display:inline-grid;place-items:center;width:34px}
 button:hover,.btn:hover{border-color:var(--dim)}
 .btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 button[aria-pressed=true]{background:var(--hotbg);border-color:var(--hot);color:var(--hot);font-weight:600}
@@ -27,7 +27,7 @@ button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--hot);outline-offset:2px}
 /* Buttons that pick one of a set are joined, which also saves width. */
 .seg{display:flex;flex-wrap:wrap;row-gap:4px}
-.seg button{border-radius:0;margin-right:-1px}
+.seg button{border-radius:0;margin-right:-1px;min-width:34px}
 .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
 .seg button[aria-pressed=true]{position:relative}
 input[type=range]{width:100%;accent-color:var(--hot);height:22px;margin:0;display:block}
@@ -69,7 +69,7 @@ input[type=color]::-webkit-color-swatch{border:1px solid var(--line);border-radi
 input[type=color]::-moz-color-swatch{border:1px solid var(--line);border-radius:5px}
 .color .value{gap:4px;font-size:11px}
 .color .value input{width:42px;font-size:12px}
-.color .value input.hex{width:56px;font-size:11px}
+.color .value input.hex{width:56px;padding:2px 0;font-size:11px}
 .knob[data-by]::after{content:attr(data-by);position:absolute;top:-7px;left:6px;max-width:70%;overflow:hidden;white-space:nowrap;background:var(--panel);padding:0 3px;font-size:10px;line-height:12px;color:var(--dim)}
 .solid{font-size:10px;fill:var(--dim)}
 .curve{grid-column:span 2;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto;column-gap:8px;padding:3px}
@@ -90,6 +90,7 @@ pre{margin:0;max-height:240px;overflow:auto;background:var(--panel);border:1px s
 .step button{position:absolute;right:0;top:0;visibility:hidden}
 .step:hover button,.step:focus-within button{visibility:visible}
 .note{margin-top:6px}.note.done{color:var(--dim)}.note p{margin:2px 0 0 56px;font-size:12px;color:var(--dim)}
+@media(max-width:500px){header{gap:4px;font-size:12px}header button,header select{padding:2px 7px}}
 [hidden]{display:none!important}
 </style>
 <main>
@@ -106,7 +107,7 @@ pre{margin:0;max-height:240px;overflow:auto;background:var(--panel);border:1px s
   <div class="row" id="verrow">
     <span id="versions" class="seg"></span>
     <button id="take" class="primary" title="Put its changes into your values (Enter)">Take</button><button id="drop" title="Remove this version">Drop</button>
-    <span class="end"><button id="undo" aria-label="Undo" title="Take back your last step (Cmd or Ctrl+Z)">↶</button><button id="redo" aria-label="Redo" title="Do it again (Shift+Cmd or Ctrl+Z)">↷</button><button id="hide" title="Compare without knowing which is which">Hide names</button></span>
+    <span class="end"><button id="undo" aria-label="Undo" title="Take back your last step (Cmd or Ctrl+Z)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 3 3 6l3 3M3 6h6.5a3.5 3.5 0 0 1 0 7H7"/></svg></button><button id="redo" aria-label="Redo" title="Do it again (Shift+Cmd or Ctrl+Z)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="transform:scaleX(-1)"><path d="M6 3 3 6l3 3M3 6h6.5a3.5 3.5 0 0 1 0 7H7"/></svg></button><button id="hide" title="Compare without knowing which is which">Hide names</button></span>
   </div>
   <div class="row" id="about"><span class="dim clamp grow" id="why"></span><button id="keep">Keep this one</button><button id="reveal">Show names</button></div>
 </header>
@@ -142,7 +143,7 @@ pre{margin:0;max-height:240px;overflow:auto;background:var(--panel);border:1px s
 <aside id="side">
   <h2 id="count">Your changes</h2>
   <div class="row"><button id="copy">Copy changes</button><button id="undoall">Undo all</button></div>
-  <p class="dim" id="saved" style="margin:6px 0 0;font-size:12px"></p>
+  <p class="dim" id="saved" style="margin:6px 0 0;font-size:12px;overflow-wrap:anywhere"></p>
   <details><summary>As JSON</summary><pre id="out"></pre></details>
   <h2>History</h2>
   <div id="history"></div>
@@ -277,8 +278,10 @@ function row(k){
 }
 function glow(key){if(key!==glowing){glowing=key;send('glow',{key})}}
 // Values used only in part of a clip belong to what happens in it, so they come
-// first. The rest is on screen all the time.
-const isMoment=k=>st.cur>=0&&k.part>0&&k.part<.9;
+// first. The rest is on screen all the time. A share close to the limit changes
+// a little with every picture, so a card moves only when it is well past it.
+const moments=new Set();
+const isMoment=k=>{if(k.part>0&&k.part<.85)moments.add(k.key);else if(k.part===0||k.part>.95)moments.delete(k.key);return st.cur>=0&&moments.has(k.key)};
 let layout='';
 // build lays out the cards. A poll must not move a card that the hand is on, or
 // under the pointer, so it waits. What the person asks for happens at once.
@@ -405,7 +408,7 @@ function side(s){
 }
 function render(){
   const s=st,live=s.cur<0,sec=n=>(n/s.tps).toFixed(2),shown=s.cur+(s.clips[s.cur]||'');
-  if(shown!==clipShown){clipShown=shown;$('#name').value=s.clips[s.cur]||''}
+  if(shown!==clipShown){clipShown=shown;moments.clear();$('#name').value=s.clips[s.cur]||''}
   if(Object.keys(rows).length&&!s.knobs.length){rows={};layout=''}
   const text=error||s.message||(s.missing?`This clip presses "${s.missing}", which is not on this screen. It was recorded on ${s.recorded}.`:'');
   put($('#msg'),{hidden:!text,textContent:text});
