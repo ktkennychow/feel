@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### The lab
+
+- Click anything in the game window to see the values behind it. Moving over a value lights up what it changes.
+- Versions: try ideas on top of your values, flip between them, take one or drop it. They are kept in `feel.versions.json`.
+- "Hide names" mixes the versions up for an honest comparison.
+- Undo and redo for every step, with Cmd+Z or Ctrl+Z. A history shows who changed what, and you can go back to any step.
+- Notes remember the spot and its values, and can be answered.
+- Keys for playing, stepping and flipping, also in the game window.
+- The page shows the values that are on screen, also for the last commit. Color codes can be typed.
+- Fixed: a paused picture did not show a changed value that the game only reads in `Update`.
+- Fixed: a typed number that was pulled into range still showed as it was typed.
+
+### For scripts and agents
+
+- `try`, `show`, `take`, `drop` and `name` for versions, `back`, `forward` and `restore` for steps, `answer` for notes, `point` and `glow` for spots.
+- The `X-Feel` header holds the name of who sends a command.
+- `/api/wait` answers when somebody else did something.
+- `/api/at` finds the values behind a spot or an element.
+- Film strips no longer move the clip on screen. They can show several versions below each other, another clip or screen, and only a part of the picture.
+- `/api/state?find=` lists only some values.
+- **Changed:** `set`, `undo` and `undoAll` are refused with status 409 when they would change a value that somebody else set.
+
 ## v0.1.0 - 2026-12-23
 
 The first version.

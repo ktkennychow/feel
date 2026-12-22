@@ -65,13 +65,28 @@ Every step is optional. A game that does nothing at all can still be played, rec
 
 ## In the lab
 
-- Play the game in the window. Everything you press is listed on the page. Choose one to loop it.
-- Pick a screen to see the same clip on a phone or tablet. Phones get touches and a safe area (`feel.SafeArea`).
-- Values that only this moment uses come first. The rest of the screen follows.
-- "Before" and "Now" switch between the last commit and your changes.
-- Add notes to a clip for things no control can fix.
-- A script can get a film strip: one picture that shows several moments of a clip, side by side.
-- After a code change, choose "Rebuild after a code change".
+Play the game in the window. Everything you press is listed on the page. Choose one to loop it. Pick a screen to see the same clip on a phone or tablet. Phones get touches and a safe area (`feel.SafeArea`).
+
+**Point.** Click anything in the game window while a clip loops. The clip pauses, and the page shows the values behind that spot. Move over one of them, and the window lights up what it changes. The lab finds this out by itself: it changes each value a little in a second copy of the game and looks at which pixels move.
+
+**Try.** Press `+` for a new version and turn knobs. Your own values stay as they are. Flip between versions while the clip runs, and take the one you like. "Hide names" mixes them up, so that you judge with your eyes only. "Last commit" is always there to compare with.
+
+**Go back.** Every turn of a knob is one step. Cmd+Z or Ctrl+Z takes it back. The history lists all steps, and you can go back to any of them.
+
+**Tell.** Write what no control can fix into a note. It remembers the moment, the spot you pointed at and the values there. A coworker or an agent can answer it.
+
+These keys work in the game window while a clip is open, and on the page:
+
+| Key | What it does |
+|---|---|
+| Space | Play or pause |
+| Left, Right | One tick back or forward |
+| 0, 1, A to Z | Last commit, your values, or that version |
+| Enter | Take the version on screen |
+| Cmd+Z or Ctrl+Z, with Shift | Take back a step, or do it again |
+| Escape | Clear the spot |
+
+After a code change, choose "Rebuild after a code change".
 
 ## Files to share
 
@@ -79,8 +94,9 @@ Every step is optional. A game that does nothing at all can still be played, rec
 |---|---|
 | `feel.json` | Values that differ from the defaults in the code. The game ships with it. |
 | `feel-clips.json` | Your clips and notes. The game does not use it. |
+| `feel.versions.json` | Versions you have not taken or dropped yet. It is gone when there are none. The game does not use it. |
 
-Both are small, sorted and easy to review. "Copy changes" gives a summary with old value, new value, and file and line, ready to paste to a coworker or an agent. An old value of `null` stands for the default in the code, which the lab knows only after the game has read the value once.
+All are small, sorted and easy to review. "Copy changes" gives a summary with old value, new value, and file and line, ready to paste to a coworker or an agent. An old value of `null` stands for the default in the code, which the lab knows only after the game has read the value once.
 
 You can edit `feel.json` by hand while the lab is open. The lab picks the change up within a second and keeps it when it saves its own.
 
@@ -88,7 +104,9 @@ Flags: `-values` and `-clips` choose other files, `-window 640x480` sets the siz
 
 ## For scripts and agents
 
-Everything the page does, a script or a coding agent can do too, over HTTP. [AGENTS.md](AGENTS.md) lists the commands, the pictures and an example.
+A coding agent can work in the lab at the same time as you, over HTTP. It offers versions that you flip through and take or drop. It sees your notes and what you point at. What it looks at never moves your picture, and it cannot change a value you have set without saying so. Everything it does has its name on it.
+
+[AGENTS.md](AGENTS.md) lists the commands, the pictures and an example.
 
 ## Versions
 
@@ -105,6 +123,7 @@ The game and the lab always use the same version, because both come from the gam
 - Values that are read once at start need one more line: compare `feel.Version()` to know when to build them again.
 - Nothing of the lab is in a normal build. There, reading a value is a map lookup.
 - A clip replays from the start of the game, so clips recorded in the first minutes loop best.
+- Pointing needs a game that draws the same moment the same way twice. Values that change nothing at that moment, such as a sound, are not found.
 - The lab uses Ebitengine's `exp/vmhost`, which is experimental. The game and the lab must use the same Ebitengine version (2.10 or later). The lab runs on macOS, Linux and Windows. It has only been tried on macOS.
 
 ## Change feel itself

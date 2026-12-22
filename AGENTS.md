@@ -11,97 +11,143 @@ The [README](README.md) says how a game uses the library.
 
 ### Start it
 
-Run this in the game's module. It keeps running, so put it in the background.
+Often the person's lab is already open. Work in that one, beside them (their address is 127.0.0.1:7788 unless they say otherwise). To try things alone, start your own in the game's module. It keeps running, so put it in the background.
 
 ```sh
 go tool feel -hidden -addr 127.0.0.1:7931 -values /tmp/try.json -clips /tmp/try-clips.json ./cmd/mygame
 ```
 
 - `-hidden`: no window, page or sound. A screen must still be on while the lab starts. On a Mac, `caffeinate -u -t 5` wakes it. Once the lab runs, the screen may sleep.
-- `-addr`: use your own port. The person's lab may be open on the default, 7788. Send requests to exactly this address. `localhost` is refused.
+- `-addr`: use your own port. Send requests to exactly this address. `localhost` is refused.
 - `-values` and `-clips`: the lab writes to these files. When you only want to look or try, give it copies of your own. Without the flags it uses `feel.json` and `feel-clips.json` in the current folder. A game may keep its `feel.json` elsewhere: find the file it embeds. A missing file means the defaults in the code.
 
 Stop it with Ctrl-C or `kill`.
 
-### Values belong to the person
+### Work beside a person
 
-The values in the game's `feel.json` are tuned by hand. Never change or commit them unless the person asks.
+The values in the game's `feel.json` are tuned by hand and belong to the person. Never change or commit them unless the person asks.
+
+- **Offer, do not change.** `try` makes a version: a set of changes on top of the person's values. Nothing on their screen moves. They flip through the versions in the lab and take or drop them.
+- **Look without disturbing.** Film strips and `/api/at` run in a second copy of the game that nobody sees.
+- **Wait, do not ask again and again.** `/api/wait` answers when the person did something: took or dropped a version, turned a knob, wrote a note, pointed at a spot.
+- **Notes are tasks.** Do what a note asks, then `answer` it with one sentence. A note may hold the spot (`on`) and the values behind it (`keys`).
+- **Leave the screen to the person.** `play`, `open`, `size`, `show`, `run`, `speed`, `seek`, `start`, `end` and `point` move what they see. Use them only in a lab of your own, or when asked.
+
+The lab refuses to let you change a value that somebody else set (status 409), and says how to go on.
 
 ### Commands
 
-Send one JSON command to `POST /api/do` with the header `X-Feel: 1`. The answer comes when you can see the effect, so you do not need to sleep. Add `"now":true` to get the answer as soon as the command is accepted.
+Send one JSON command to `POST /api/do` with the header `X-Feel: yourname`. The name is shown next to what you did. The answer comes when the effect can be seen, so you do not need to sleep. Add `"now":true` to get it as soon as the command is accepted.
 
-Success is 200 with `{"cur":0,"pos":30,"message":""}`: the open clip (-1 while the game is open to play), the tick and any message. An error is plain text. 400 means the command is wrong. 500 means the game stopped or the build failed. 504 means it was not done after 60 seconds.
+Success is 200 with `{"cur":0,"pos":30,"message":"","last":12}`: the open clip (-1 while the game is open to play), the tick, any message, and the number of the last thing that happened. An error is plain text and says what to do. 400 means the command is wrong. 409 means that somebody else set this value. 500 means the game stopped or the build failed. 504 means it was not done after 60 seconds.
 
-A tick is one update of the game. `tps` in the state says how many there are in a second. "Play" below means the game is open to play and not looping a clip.
+A tick is one update of the game. `tps` in the state says how many there are in a second. "Play" below means the game is open to play and not looping a clip. A number is `[12]`, a curve `[x1,y1,x2,y2]`, a color `[r,g,b,a]` from 0 to 255. Out of range numbers are pulled into range.
 
-| `op` | Fields | What it does | Answers when |
-|---|---|---|---|
-| `play` | | Starts a new game to play. | the game is ready |
-| `open` | `n`: clip number, from 0 | Opens a clip and loops it. | the clip is ready |
-| `size` | `n`: number in `sizes` | Changes the screen and starts again. | it is ready again |
-| `rebuild` | | Builds the game again after a code change. | the build ended and it is ready |
-| `press` | `text`: element id | In play only. Presses an element from `elements`. | the press is released |
-| `keep` | `n`: seconds | In play only. Makes a clip of the last `n` seconds and opens it. | the clip is ready |
-| `moment` | `n`: number in `moments` | In play only. Makes a clip of that moment and opens it. | the clip is ready |
-| `set` | `key`, `value`: array | Changes a value the game has read. A number is `[12]`, a curve `[x1,y1,x2,y2]`, a color `[r,g,b,a]` from 0 to 255. Out of range numbers are pulled into range. | it is drawn |
-| `undo` | `key` | Puts one value back to the last commit. | it is drawn |
-| `undoAll` | | Puts all values back to the last commit. | it is drawn |
-| `before` | `on` | `true` shows the values of the last commit, `false` yours. | it is drawn |
-| `run` | `on` | Plays or pauses the clip. | at once |
-| `speed` | `n`: 0.05 to 2 | Sets the speed of the clip. 1 is normal. | at once |
-| `seek` | `n`: tick in the clip | Clip only. Pauses at that tick. | it is drawn |
-| `start` | `n`: ticks to move, + or - | Clip only. Moves the start of the clip. | the clip is ready |
-| `end` | `n`: ticks to move, + or - | Clip only. Moves the end of the clip. | at once |
-| `rename` | `text` | Clip only. Renames the clip. | at once |
-| `delete` | | Clip only. Deletes the clip and starts a new game. | the game is ready |
-| `note` | `text` | Clip only. Adds a note at the current tick. | at once |
-| `unnote` | `n`: number in `notes` | Clip only. Removes a note. | at once |
+**Versions and values**
 
-`undo` is not "undo my last step". It goes back to the last commit, so it also drops changes the person has not committed. When the values file is not in git, it goes back to the values the lab started with.
+| `op` | Fields | What it does |
+|---|---|---|
+| `try` | `text`: name, `why`: one sentence, `values`: `{"key": [12]}` | Makes a version. The answer has its letter in `version`. Without `values` it copies what is on screen. |
+| `set` | `key`, `value`, `version` | Changes a value of that version. Without `version`, it changes what is on screen. `"from": [8]` says which value you mean to replace, and is needed when somebody else set it. |
+| `name` | `version`, `text`, `why` | Changes a version's name or reason. |
+| `show` | `text`: a letter, `yours` or `before` | Puts a version, the person's values, or the last commit on screen. |
+| `take` | `text`: a letter | Puts the version's changes into the person's values, and so into the file. This is the person's choice to make. |
+| `drop` | `text`: a letter | Removes the version. |
+| `back`, `forward` | | Takes back your own last step, or does it again. |
+| `restore` | `n`: number in `history` | Puts the values back to how they were after that step. 0 is when the lab started. |
+| `undo` | `key`, `version` | Puts one value back to the last commit, or takes it out of the version. |
+| `undoAll` | | The same for all values. |
 
-### Pictures
+**Notes**
 
-- `GET /api/frame.png`: the picture on screen now.
-- `GET /api/strip.png?n=8&from=0&to=60`: a film strip of the open clip. It is one PNG with `n` pictures (2 to 24, default 8), evenly spaced from tick `from` to tick `to` (default: the whole clip). Read it left to right, then top to bottom. Each picture shows its time. The clip stays where it was.
+| `op` | Fields | What it does |
+|---|---|---|
+| `note` | `text`, `clip`, `at`: tick, `on`: `[x,y]`, `keys` | Adds a note to a clip. Without `clip` and `at`: here and now. |
+| `answer` | `clip`, `n`: number of the note, `text` | Answers a note and marks it done. |
+| `unnote` | `clip`, `n` | Removes a note. |
+
+**The game and its clips**
+
+| `op` | Fields | What it does |
+|---|---|---|
+| `play` | | Starts a new game to play. |
+| `press` | `text`: element id | In play only. Presses an element from `elements`. |
+| `keep` | `n`: seconds | In play only. Makes a clip of the last `n` seconds and opens it. |
+| `moment` | `n`: number in `moments` | In play only. Makes a clip of that moment and opens it. |
+| `open` | `n`: clip number, from 0 | Opens a clip and loops it. |
+| `size` | `n`: number in `sizes` | Changes the screen and starts again. |
+| `rebuild` | | Builds the game again after a code change. |
+| `run` | `on` | Plays or pauses the clip. |
+| `speed` | `n`: 0.05 to 2 | Sets the speed of the clip. 1 is normal. |
+| `seek` | `n`: tick in the clip | Pauses at that tick. |
+| `start`, `end` | `n`: ticks to move, + or - | Moves the start or the end of the clip. |
+| `rename`, `delete` | `text` for the new name | Renames or deletes the open clip. |
+| `point` | `on`: `[x,y]`, or `text`: element id | Does what a click in the game window does: pauses, and finds the values behind the spot. |
+| `glow` | `key` | Lights up in the window what this value changes. Only after `point`. |
+
+### Wait for the person
+
+`GET /api/wait?after=12` with your `X-Feel` header answers as soon as somebody else has done something after number 12:
+
+```json
+{"last": 14, "events": [{"n": 14, "by": "person", "do": "take", "version": "B", "changes": [{"key": "door.slideTime", "from": [0.5], "to": [0.3]}]}]}
+```
+
+Ask again with the new `last`. It waits 50 seconds, or `&for=300`, and then answers without events. Without `after` it gives the current `last` at once. A turned knob is told one second after it stops.
+
+### Look
+
+`GET /api/strip.png` is a film strip: pictures of a clip at evenly spaced ticks, each with its time. Read it left to right, then top to bottom. All fields are optional.
+
+| Field | Meaning |
+|---|---|
+| `clip`, `size` | Numbers. Without them: as on screen. |
+| `version` | `yours`, `before` or letters, with commas: `yours,A,B`. Each gets its own row, with the same ticks below each other. |
+| `n`, `from`, `to` | How many pictures (1 to 24, up to 8 with several versions) and from which tick to which. |
+| `crop` | `x,y,w,h` or an element id. Shows only that part, larger. Use it: small pictures cost you less. |
+
+`GET /api/at?x=864&y=1215&tick=60` finds the values behind a spot by changing each one a little and looking at what moves. `?element=door` asks for a whole element. It also takes `clip`, `size` and `version`. Each answer in `values` has the `key`, its `value`, the `share` of the picture it changes and the `box` around that. The smallest comes first, because it says the most about the spot. It takes 2 to 20 seconds. Values that change nothing at that very tick, such as a sound or a movement that is already over, are not found.
+
+Places are in the coordinates the game draws in, which are `screen` wide and high.
+
+`GET /api/frame.png` is the picture that the person sees now.
 
 ### State
 
-`GET /api/state` returns JSON. The useful fields:
+`GET /api/state` returns JSON. `?find=door` lists only the values whose key contains that text, which keeps the answer short.
 
 | Field | Holds |
 |---|---|
-| `knobs` | One entry for each value: `key`, `kind` (number, color or curve), `unit`, `value`, `before`, `def`, `limits`, `where` (file and line), `part` (how much of the clip uses it, from 0 to 1) |
+| `knobs` | One entry for each value the game has read: `key`, `kind` (number, color or curve), `unit`, `value` on screen, `before`, `by`, `def`, `limits` if there are any, `where` (file and line), `part` (how much of the clip uses it, from 0 to 1) |
+| `showing`, `versions` | What is on screen (`yours`, `before` or a letter), and every version with its `changes` |
+| `last`, `history` | The number of the last thing that happened, and the last 40 steps |
 | `clips`, `cur` | Clip names, and the open one (-1 in play) |
 | `pos`, `len` | The tick on screen, and the length of the open clip |
 | `marks`, `notes` | Presses and named moments in the clip, and its notes |
+| `point` | The spot the person points at, and its values |
 | `elements`, `moments` | In play: what can be pressed, and what happened so far |
-| `sizes`, `size` | The screens, and the one in use |
+| `screen`, `sizes`, `size` | The width and height the game draws in, the screens to choose from, and the one in use |
 | `ready`, `message`, `missing` | Whether a game is running, what went wrong, and an element id a press could not find |
 | `linked` | `false` when the game does not use the library, so there is nothing to tune |
 | `share` | `changes` since the last commit and all `notes`, ready to report |
 
-### Example
+A value appears in `knobs` once the game has read it. When one is missing, open a clip that uses it.
 
-This tries a value on copies of the person's files. Run it in the game's module.
+### Example: offer two versions and wait for the choice
 
 ```sh
-cp feel.json /tmp/try.json
-cp feel-clips.json /tmp/try-clips.json
-go tool feel -hidden -addr 127.0.0.1:7931 -values /tmp/try.json -clips /tmp/try-clips.json ./cmd/mygame &
-lab=$!
-url=http://127.0.0.1:7931
-until curl -sf $url/api/state >/dev/null; do sleep 1; done   # the first build takes a while
-send() { curl -sS -H 'X-Feel: 1' -d "$1" $url/api/do; echo; }
+url=http://127.0.0.1:7788
+send() { curl -sS -H 'X-Feel: claude' -d "$1" $url/api/do; echo; }
 
-send '{"op":"open","n":0}'
-send '{"op":"set","key":"tile.radius","value":[12]}'
-curl -sS -o /tmp/strip.png "$url/api/strip.png?n=8"
-send '{"op":"undo","key":"tile.radius"}'
-kill $lab
+curl -sS "$url/api/state?find=door"
+send '{"op":"try","text":"Quick","why":"Opens in half the time.","values":{"door.slideTime":[0.25]}}'                         # version A
+send '{"op":"try","text":"Bouncy","why":"Goes a little too far and comes back.","values":{"door.slideCurve":[0.34,1.56,0.64,1]}}'  # version B
+curl -sS -o /tmp/strip.png "$url/api/strip.png?clip=0&version=yours,A,B&n=6&crop=door"   # check them yourself
+last=$(curl -sS -H 'X-Feel: claude' $url/api/wait | sed 's/.*"last":\([0-9]*\).*/\1/')
+curl -sS -H 'X-Feel: claude' "$url/api/wait?after=$last&for=100"
 ```
 
-With no clips yet, make one: `play`, then `press` some ids from `elements`, then `keep`.
+With no clips yet, make one in a lab of your own: `play`, then `press` some ids from `elements`, then `keep`.
 
 ### What you cannot judge
 
