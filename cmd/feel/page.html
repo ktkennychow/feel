@@ -35,21 +35,20 @@ h3{grid-column:1/-1;font-size:12px;margin:8px 0 0;color:var(--dim);font-weight:6
 .knob{position:relative;min-width:0;height:118px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 2px;display:grid;grid-template-rows:30px 48px 28px;justify-items:center;align-items:center}
 .knob.changed{border-color:var(--hot)}
 .name{font-weight:500;font-size:12px;line-height:15px;text-align:center;overflow:hidden;max-height:30px;overflow-wrap:anywhere;padding:0 4px;cursor:default}
-.face{display:flex;align-items:center;justify-content:center;width:100%}
+.face{position:relative;display:flex;align-items:center;justify-content:center;width:100%}
 .dial{width:44px;height:44px;flex:none;touch-action:none;cursor:ns-resize;border-radius:50%;user-select:none;-webkit-user-select:none}
 .dial svg{display:block;pointer-events:none;fill:none}
 .arc{stroke:var(--dim)}.changed .arc{stroke:var(--hot)}
 .mark{stroke:var(--ink);visibility:hidden}.changed .mark{visibility:visible}
-.side{flex:1;min-width:0;max-width:32px;text-align:center;font-size:11px;line-height:13px;overflow:hidden}
-.was{color:var(--hot)}
-/* Hidden without giving up its place, so that nothing moves when it appears. */
-.undo{visibility:hidden;font-size:11px;min-height:28px;padding:0;background:transparent;border:0;color:var(--hot);text-decoration:underline;border-radius:6px}
+/* Out of the flow, so that the knob stays in the middle. */
+.was{position:absolute;left:0;width:30px;white-space:pre-line;text-align:center;font-size:11px;line-height:13px;color:var(--hot)}
+/* On the corner of a color or curve, beside a knob. */
+.undo{visibility:hidden;position:absolute;top:-8px;right:-4px;width:24px;min-height:24px;padding:0;font-size:14px;line-height:1;background:var(--panel);border:1px solid var(--hot);color:var(--hot);border-radius:50%}
+.face .undo{top:12px;right:5px}
 .changed .undo{visibility:visible}
 .value{display:flex;align-items:center;justify-content:center;gap:2px;width:100%;font-size:12px;color:var(--dim)}
 .value input{width:7ch;min-width:0;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:2px 3px;text-align:center;font-size:13px;appearance:textfield}
 .value input::-webkit-inner-spin-button{appearance:none}
-/* A badge on the corner, so that long color names keep the whole width. */
-.color .undo{border:1px solid var(--hot);position:absolute;top:-8px;right:-4px;width:24px;min-height:24px;font-size:14px;line-height:1;text-decoration:none;background:var(--panel);border-color:var(--hot);border-radius:50%}
 .color .name{padding:0 2px}
 .color .face{gap:4px}
 input[type=color]{width:44px;height:44px;flex:none;padding:3px;cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:8px}
@@ -193,8 +192,8 @@ function dial(key,label,g,unit,set,undo,face){
 function row(k){
   const label=words(k.key.slice(k.key.indexOf('.')+1)),set=v=>{edited[k.key]=Date.now();send('set',{key:k.key,value:v})};
   const revert=()=>{if(!card.classList.contains('changed'))return;edited[k.key]=0;send('undo',{key:k.key})};
-  const name=el('b',{className:'name',textContent:label,title:k.key+'\n'+k.where}),was=el('span',{className:'side was'});
-  const undo=el('button',{className:'side undo',textContent:'Undo',ariaLabel:'Undo '+label,title:'Undo',onclick:revert}),card=el('div',{className:'knob'});
+  const name=el('b',{className:'name',textContent:label,title:k.key+'\n'+k.where}),was=el('span',{className:'was'});
+  const undo=el('button',{className:'undo',textContent:'↺',ariaLabel:'Undo '+label,title:'Undo',onclick:revert}),card=el('div',{className:'knob'});
   let show;
   if(k.kind==='curve'){const c=curveEditor(k,set);card.classList.add('curve');card.append(c.svg,el('div',{className:'about'},name,c.pick,undo));show=c.draw}
   else if(k.kind==='color'){
@@ -202,7 +201,7 @@ function row(k){
     const go=a=>{const n=parseInt(c.value.slice(1),16);code.textContent=c.value;set([n>>16,n>>8&255,n&255,a])};
     const a=dial(k.key,label+', how solid',{min:0,max:255,step:1,limits:true},'',v=>go(Math.round(v)),revert,'Solid');
     c.oninput=()=>{busy=k.key;go(a.value)};c.onchange=c.onblur=()=>busy=null;
-    undo.textContent='↺';card.classList.add('color');
+    card.classList.add('color');
     card.append(name,el('div',{className:'face'},c,a.knob),el('div',{className:'value'},code,a.num),undo);
     show=(v,before)=>{c.value=hex(v);code.textContent=c.value;a.show(v[3],before[3])};
   }else{
@@ -278,7 +277,7 @@ function render(){
   $('#a').setAttribute('aria-pressed',s.showBefore);$('#b').setAttribute('aria-pressed',!s.showBefore);
   build();
   for(const k of s.knobs){const r=rows[k.key];if(!r)continue;const ch=!same(k.value,k.before);
-    r.card.classList.toggle('changed',ch);const was=ch&&k.kind==='number'?'was '+fmt(k.before[0]):'';if(r.was.textContent!==was)r.was.textContent=was;
+    r.card.classList.toggle('changed',ch);const was=ch&&k.kind==='number'?'was\n'+fmt(k.before[0]):'';if(r.was.textContent!==was)r.was.textContent=was;
     // Draw again only for news, or after the person let go of this value.
     if(busy===k.key||Date.now()-(edited[k.key]||0)<=500)r.drawn=null;else{const now=k.value+'|'+k.before;if(r.drawn!==now){r.drawn=now;r.show(k.value,k.before)}}}
   $('#saved').textContent=`Every change is saved to ${s.file} as you make it, and the game reads that file. "Before" is the last commit.`;
