@@ -176,3 +176,10 @@ func TestCommandsThatCanDoNothingAreRefused(t *testing.T) {
 		t.Errorf("the refused press left %d events and the message %q", len(play.typed), play.message)
 	}
 }
+
+func TestPauseReplaysAfterAValueChangedInTheLoop(t *testing.T) {
+	l := &lab{cur: 0, run: true, seek: -1, clips: []*clip{{End: 60}}, active: &guest{pos: 10, changed: true}}
+	if err := l.do(request{Op: "run", On: []byte("false")}); err != nil || !l.again || l.seek != 10 {
+		t.Errorf("replay %v to tick %d, %v", l.again, l.seek, err)
+	}
+}

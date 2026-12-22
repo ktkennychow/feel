@@ -218,8 +218,18 @@ func (l *lab) push() {
 	l.sent, l.changedAt = m, time.Now()
 	for _, g := range []*guest{l.active, l.warm} {
 		if g != nil {
+			g.changed = g.changed || g.pos > 0
 			g.tell(wire.FromLab{Set: m})
 		}
+	}
+}
+
+// pause holds the clip, on a picture made with the values the game has now.
+func (l *lab) pause() {
+	l.run = false
+	// Update may have used an older value in ticks that already ran.
+	if l.active != nil && l.active.changed {
+		l.refresh()
 	}
 }
 

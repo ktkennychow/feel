@@ -96,6 +96,7 @@ type guest struct {
 	stale   int  // questions sent before the last tick
 	looked  bool // screen is up to date for this tick
 	lost    bool // the pointer's element is not on this screen
+	changed bool // a value changed after its first tick
 	held    bool
 	x, y    float64
 	screen  screen

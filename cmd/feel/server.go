@@ -248,7 +248,11 @@ func (l *lab) do(r request) error {
 		l.open(l.cur)
 	case "run":
 		l.abandon()
-		l.run, l.pace = string(r.On) == "true", pace{}
+		if l.pace = (pace{}); string(r.On) == "true" {
+			l.run = true
+		} else {
+			l.pause()
+		}
 	case "speed":
 		l.speed = min(max(r.N, 0.05), 2)
 	case "before":
@@ -350,8 +354,8 @@ func (l *lab) edit(c *clip, r request) error {
 	switch r.Op {
 	case "seek":
 		l.abandon()
-		l.run = false
 		l.seek = min(max(i, 0), c.End-c.Start)
+		l.pause()
 		return nil
 	case "start":
 		c.Start = min(max(c.Start+i, 0), c.End-1)
