@@ -76,6 +76,10 @@ func (l *lab) fail(msg string) {
 		w.finish(http.StatusInternalServerError, msg)
 	}
 	l.waiters = nil
+	for _, c := range l.shots {
+		close(c)
+	}
+	l.shots = nil
 }
 
 // reply says where the lab stands after a command.
@@ -145,7 +149,7 @@ func (l *lab) effect(r request) func() (int, string) {
 			return built()
 		}
 	case "press":
-		up := l.typed[len(l.typed)-1].Tick
+		gen, up := l.gen, l.typed[len(l.typed)-1].Tick
 		released := seen(func() bool { return len(l.typed) == 0 || l.typed[0].Tick > up })
 		return func() (int, string) {
 			if l.pressErr != "" {
@@ -154,6 +158,9 @@ func (l *lab) effect(r request) func() (int, string) {
 					l.message = ""
 				}
 				return http.StatusBadRequest, l.pressErr
+			}
+			if l.gen != gen {
+				return http.StatusInternalServerError, "the game was started again before the press"
 			}
 			return released()
 		}

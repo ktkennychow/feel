@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -174,6 +175,8 @@ type request struct {
 	Now   bool      `json:"now"` // answer without waiting for the effect
 }
 
+var errStarting = errors.New("the game is still starting")
+
 func (l *lab) do(r request) error {
 	c, i := l.clip(), int(r.N)
 	l.message = ""
@@ -220,10 +223,14 @@ func (l *lab) do(r request) error {
 	case "rebuild":
 		l.message = "Building the game…"
 		l.builds++
+		n := l.builds
 		go func() {
 			bin, err := build(l.pkg, l.dir)
 			l.cmds <- func() {
-				l.built, l.buildErr = l.built+1, ""
+				if n < l.builds {
+					return // a newer build is on its way
+				}
+				l.built, l.buildErr = n, ""
 				if err != nil {
 					l.message, l.buildErr = err.Error(), err.Error()
 					return
@@ -249,15 +256,21 @@ func (l *lab) do(r request) error {
 		if l.cur != playing {
 			return fmt.Errorf("%s works only while playing", r.Op)
 		}
+		if l.active == nil {
+			return errStarting
+		}
 		if r.Op == "moment" {
 			if i < 0 || i >= len(l.moments) {
 				return fmt.Errorf("there is no moment %d", i)
 			}
 			m, second := l.moments[i], l.tps()
 			l.keep(m.Name, m.Tick-second/6, m.Tick+second*3/2)
-		} else if l.active != nil {
+		} else {
+			if r.N <= 0 || l.active.pos == 0 {
+				return errors.New("there is nothing to keep: n is how many of the last seconds you want")
+			}
 			end := l.active.pos
-			l.keep("Clip", end-int(r.N*float64(l.tps())), end)
+			l.keep("Clip", min(end-1, end-int(r.N*float64(l.tps()))), end)
 		}
 	default:
 		if c == nil {
@@ -289,7 +302,10 @@ func (l *lab) edit(c *clip, r request) error {
 		l.clips = slices.Delete(l.clips, l.cur, l.cur+1)
 		l.open(playing)
 	case "note":
-		if t := strings.TrimSpace(r.Text); t != "" && l.active != nil {
+		if l.active == nil {
+			return errStarting
+		}
+		if t := strings.TrimSpace(r.Text); t != "" {
 			at := float64(max(0, l.active.pos-c.Start)) / float64(l.tps())
 			c.Notes = append(c.Notes, note{math.Round(at*100) / 100, t})
 		}
@@ -356,7 +372,8 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		<-done
 	}
 	// A film strip moves the clip about, so it takes turns with whatever else
-	// moves it or looks at it.
+	// moves it or looks at it. Nothing else may hold this while it waits for the
+	// game, or one slow answer would stop every command.
 	var turn sync.RWMutex
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
@@ -369,13 +386,23 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(b)
 	})
-	mux.HandleFunc("GET /api/frame.png", func(w http.ResponseWriter, _ *http.Request) {
-		turn.RLock()
-		defer turn.RUnlock()
+	mux.HandleFunc("GET /api/frame.png", func(w http.ResponseWriter, r *http.Request) {
 		shot := make(chan []byte, 1)
+		turn.RLock()
 		call(func() { l.shots = append(l.shots, shot) })
-		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(<-shot)
+		turn.RUnlock()
+		select {
+		case b, ok := <-shot:
+			if !ok {
+				http.Error(w, "the game stopped", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(b)
+		case <-time.After(waitLimit):
+			http.Error(w, "no picture after "+waitLimit.String(), http.StatusGatewayTimeout)
+		case <-r.Context().Done():
+		}
 	})
 	mux.HandleFunc("POST /api/do", func(w http.ResponseWriter, r *http.Request) {
 		// Other sites cannot send this header, so they cannot drive the lab.
@@ -388,11 +415,10 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		turn.RLock()
-		defer turn.RUnlock()
 		var err error
 		var now string
 		var later <-chan result
+		turn.RLock()
 		call(func() {
 			if err = l.do(req); err != nil {
 				return
@@ -403,6 +429,7 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 				now = l.reply()
 			}
 		})
+		turn.RUnlock()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -423,12 +450,37 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 		_, _ = io.WriteString(w, res.body)
 	})
 	mux.HandleFunc("GET /api/strip.png", func(w http.ResponseWriter, r *http.Request) {
-		turn.Lock()
-		defer turn.Unlock()
+		// A strip moves the clip, so another website must not ask for one.
+		if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "none" && s != "same-origin" {
+			http.Error(w, "open this address yourself", http.StatusForbidden)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), waitLimit)
+		defer cancel()
 		var out []byte
 		var err error
 		var later <-chan result
-		call(func() { later, err = l.filmStrip(r.Context(), r.URL.Query(), &out) })
+		for {
+			// Whoever waits for the clip as it is now goes first.
+			busy := false
+			turn.Lock()
+			call(func() {
+				if busy = l.clip() != nil && len(l.waiters)+len(l.shots) > 0; !busy {
+					later, err = l.filmStrip(ctx, r.URL.Query(), &out)
+				}
+			})
+			if !busy {
+				break
+			}
+			turn.Unlock()
+			select {
+			case <-time.After(10 * time.Millisecond):
+			case <-ctx.Done():
+				http.Error(w, "the lab was busy for "+waitLimit.String(), http.StatusGatewayTimeout)
+				return
+			}
+		}
+		defer turn.Unlock()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -441,7 +493,8 @@ func (l *lab) serve(ln net.Listener, addr string) error {
 			}
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write(out)
-		case <-r.Context().Done():
+		case <-ctx.Done():
+			http.Error(w, "no film strip after "+waitLimit.String(), http.StatusGatewayTimeout)
 		}
 	})
 	return http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
