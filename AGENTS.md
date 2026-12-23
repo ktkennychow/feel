@@ -158,7 +158,7 @@ The pictures show layout, color and where things are at each time. They do not l
 Check every change:
 
 ```sh
-go vet ./... && go vet -tags ebitenginevmguest . && go test ./...
+go vet ./... && go vet -tags ebitenginevmguest . ./examples/... && go test ./...
 ```
 
 | Folder | Holds |
