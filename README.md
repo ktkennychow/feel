@@ -2,7 +2,7 @@
 
 Tune how an [Ebitengine](https://ebitengine.org) game feels, by hand and while it runs: animation, look and sound.
 
-The feel lab runs your game in a window, loops the moment you want to work on, and gives you a knob or another control for every value that moment uses. What you change is saved to one file, `feel.json`, which the game reads.
+The feel lab runs your game in a window, loops the moment you want to work on, and gives you a slider or another control for every value that moment uses. What you change is saved to one file, `feel.json`, which the game reads.
 
 ## Use it in a game
 
@@ -69,9 +69,9 @@ Play the game in the window. Everything you press is listed on the page. Choose 
 
 **Point.** Click anything in the game window while a clip loops. The clip pauses, and the page shows the values behind that spot. Move over one of them, and the window lights up what it changes. The lab finds this out by itself: it changes each value a little in a second copy of the game and looks at which pixels move.
 
-**Try.** Press `+` for a new version and turn knobs. Your own values stay as they are. Flip between versions while the clip runs, and take the one you like. "Last commit" is always there to compare with. "Hide names" mixes them all up, so that you judge with your eyes only.
+**Try.** Press `+` for a new version and change values there. Your own values stay as they are. Flip between versions while the clip runs, and take the one you like. "Last commit" is always there to compare with. "Hide names" mixes them all up, so that you judge with your eyes only.
 
-**Go back.** Every turn of a knob is one step. Cmd+Z or Ctrl+Z takes it back. The history lists the last steps, and you can go back to any of them.
+**Go back.** Every move of a slider is one step. Cmd+Z or Ctrl+Z takes it back. The history lists the last steps, and you can go back to any of them.
 
 **Tell.** Write what no control can fix into a note. It remembers the moment, the spot you pointed at and the values there. A coworker or an agent can answer it.
 

@@ -9,7 +9,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:760px;margin:0 auto;padding:0 16px 96px}
-/* A wide window has room for the changes and the history beside the knobs. */
+/* A wide window has room for the changes and the history beside the values. */
 @media(min-width:1080px){main{max-width:1180px}#cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:20px;align-items:start}
   aside{position:sticky;top:var(--top);max-height:calc(100vh - var(--top));overflow:auto;padding-bottom:16px}}
 header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 0;margin-bottom:10px;display:grid;gap:6px;font-size:13px}
@@ -39,43 +39,49 @@ summary{cursor:pointer;color:var(--dim);margin:10px 0 6px;width:max-content}
 .seg button.new::after{content:'';display:inline-block;width:6px;height:6px;margin-left:5px;vertical-align:top;border-radius:50%;background:var(--hot)}
 .clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 h3{grid-column:1/-1;font-size:12px;margin:8px 0 0;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line)}
-/* One shared set of columns, so that short sections can sit side by side. */
-.grid{display:grid;grid-template-columns:repeat(var(--cols,6),minmax(0,1fr));gap:6px}
-.sec{display:grid;grid-template-columns:subgrid;grid-column:span min(var(--n),var(--cols,6));grid-template-rows:auto;grid-auto-rows:max-content;row-gap:6px;align-content:start;padding-bottom:2px}
-.knob{position:relative;min-width:0;height:118px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 2px;display:grid;grid-template-rows:30px 48px 28px;justify-items:center;align-items:center}
+/* One shared set of columns, so that short sections can sit side by side.
+   The rows have a fixed height, so that an open card reaches over the gap below it and moves nothing. */
+.grid{--row:30px;display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:6px}
+#atgrid{grid-auto-rows:var(--row)}
+.sec{display:grid;grid-template-columns:subgrid;grid-column:span min(var(--n),var(--cols,3));grid-template-rows:auto;grid-auto-rows:var(--row);row-gap:6px;align-content:start;padding-bottom:2px}
+.knob{position:relative;min-width:0;height:30px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 6px 0 8px;display:flex;align-items:flex-start;gap:5px}
+.knob>*{flex:none}
 .knob.changed{border-color:var(--hot)}
-.name{font-weight:500;font-size:12px;line-height:15px;text-align:center;overflow:hidden;max-height:30px;overflow-wrap:anywhere;padding:0 4px;cursor:default}
-.face{position:relative;display:flex;align-items:center;justify-content:center;width:100%}
-.dial{width:44px;height:44px;flex:none;touch-action:none;cursor:ns-resize;border-radius:50%;user-select:none;-webkit-user-select:none}
-.dial svg{display:block;pointer-events:none;fill:none}
-.arc{stroke:var(--dim)}.changed .arc{stroke:var(--hot)}
-.mark{stroke:var(--ink);visibility:hidden}.changed .mark{visibility:visible}
-/* Out of the flow, so that the knob stays in the middle. */
-.was{position:absolute;left:0;width:30px;white-space:pre-line;text-align:center;font-size:11px;line-height:13px;color:var(--hot)}
-/* On the corner of a color or curve, beside a knob. */
-.undo{visibility:hidden;position:absolute;top:-8px;right:-4px;width:24px;min-height:24px;padding:0;font-size:14px;line-height:1;background:var(--panel);border:1px solid var(--hot);color:var(--hot);border-radius:50%}
-.face .undo{top:12px;right:5px}
-.changed .undo{visibility:visible}
+.name{flex:1!important;min-width:0;align-self:flex-start;height:28px;display:flex;align-items:center;font-weight:500;font-size:12px;line-height:13px;cursor:default}
+.name span{overflow:hidden;max-height:26px;overflow-wrap:anywhere}
+.knob input:not([type=color]){height:22px;margin-top:3px;min-width:0;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:0 3px;text-align:right;font-size:13px;appearance:textfield}
+.knob input::-webkit-inner-spin-button{appearance:none}
+.knob input[type=number]{width:7ch}
+.knob input.hex{width:62px;font-size:12px;text-align:center}
+.unit{min-width:14px;font-size:12px;line-height:28px;color:var(--dim)}
+.undo{display:none;width:20px;min-height:20px;margin-top:4px;padding:0;font-size:14px;line-height:1;background:none;border:0;color:var(--hot)}
+.changed .undo{display:block}
 /* The version on screen does not hold this value, so there is nothing to take out. */
-.knob.kept .undo{visibility:hidden}
-.value{display:flex;align-items:center;justify-content:center;gap:2px;width:100%;font-size:12px;color:var(--dim)}
-.value input{width:7ch;min-width:0;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:2px 3px;text-align:center;font-size:13px;appearance:textfield}
-.value input::-webkit-inner-spin-button{appearance:none}
-.color .name{padding:0 2px}
-.color .face{gap:4px}
-input[type=color]{width:44px;height:44px;flex:none;padding:3px;cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:8px}
-input[type=color]::-webkit-color-swatch-wrapper{padding:0}
-input[type=color]::-webkit-color-swatch{border:1px solid var(--line);border-radius:5px}
-input[type=color]::-moz-color-swatch{border:1px solid var(--line);border-radius:5px}
-.color .value{gap:4px;font-size:11px}
-.color .value input{width:42px;font-size:12px}
-.color .value input.hex{width:56px;padding:2px 0;font-size:11px}
+.knob.kept .undo{display:none}
+/* Only see-through while closed, so that the Tab key still reaches the slider. */
+.more{position:absolute;left:8px;right:8px;top:26px;height:16px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);opacity:0;pointer-events:none}
+.knob:not(.curve):is(:hover,:has(:focus-visible,:active)){z-index:1;height:44px;border-color:var(--dim);box-shadow:0 3px 8px #0003}
+.knob.changed:not(.curve):is(:hover,:has(:focus-visible,:active)){border-color:var(--hot)}
+.knob:is(:hover,:has(:focus-visible,:active)) .more{opacity:1;pointer-events:auto}
+@media(hover:none){.grid{--row:44px}.knob{height:44px}.more{opacity:1;pointer-events:auto}}
+.was{color:var(--hot);white-space:nowrap}
+.slider{flex:1;min-width:0;height:16px;padding:6px;margin:0 -6px;touch-action:none;cursor:pointer;border-radius:6px;user-select:none;-webkit-user-select:none}
+.track{position:relative;height:4px;border-radius:2px;background:linear-gradient(to right,var(--hot) var(--at),var(--line) 0)}
+.track i{position:absolute;top:-4px;left:var(--at);width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--hot)}
+.slider:focus-visible{outline:none}.slider:focus-visible i{outline:2px solid var(--hot);outline-offset:2px}
+/* Where the last commit was. */
+.track u{position:absolute;top:-3px;left:var(--was);width:2px;height:10px;margin-left:-1px;background:var(--ink);visibility:hidden}
+.changed .track u{visibility:visible}
+input[type=color]{width:22px;height:22px;margin:3px 0 0 -3px;padding:0;cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:6px}
+input[type=color]::-webkit-color-swatch-wrapper{padding:2px}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:3px;opacity:var(--solid)}
+input[type=color]::-moz-color-swatch{border:0;border-radius:3px;opacity:var(--solid)}
+.knob .more input[type=number]{width:5ch;height:16px;margin:0;font-size:11px}
 .knob[data-by]::after{content:attr(data-by);position:absolute;top:-7px;left:6px;max-width:70%;overflow:hidden;white-space:nowrap;background:var(--panel);padding:0 3px;font-size:10px;line-height:12px;color:var(--dim)}
-.solid{font-size:10px;fill:var(--dim)}
-.curve{grid-column:span 2;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto;column-gap:8px;padding:3px}
-.curve svg{touch-action:none;background:var(--bg);border-radius:6px}
-.curve .about{display:grid;gap:4px;justify-items:center;width:100%}
-.curve select{width:100%;font-size:12px;padding:2px;min-height:30px}
+.curve{grid-row:span 3;height:102px;gap:8px;padding:0 6px 0 0}
+.curve svg{touch-action:none;background:var(--bg);border-radius:7px}
+.curve .about{flex:1;min-width:0;display:grid;gap:2px}
+.curve select{width:100%;font-size:12px;padding:2px;min-height:28px}
 .small{padding:2px 8px;min-height:28px;font-size:12px}
 .dim{color:var(--dim)}
 /* Messages float at the bottom, so that no control moves or gets covered when one appears. */
@@ -167,7 +173,7 @@ const send=(op,x={})=>{
     let ok=false;
     try{const r=await fetch('/api/do',{method:'POST',headers:{'Content-Type':'application/json','X-Feel':'page'},body:JSON.stringify({op,now:true,...mine.x})});if(r.ok)ok=await r.json();error=ok?'':await r.text()}catch{}
     poll();return ok})};
-const fmt=v=>String(Math.round(v*1000)/1000), same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+const fmt=v=>String(Math.round(v*10000)/10000), same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const words=s=>{s=s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[._-]+/g,' ').toLowerCase();return s[0].toUpperCase()+s.slice(1)};
 const hex=v=>'#'+v.slice(0,3).map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');
 const sync=(box,n,make)=>{while(box.children.length>n)box.lastChild.remove();while(box.children.length<n)box.append(make(box.children.length));return[...box.children]};
@@ -204,79 +210,77 @@ function curveEditor(k,set){
     c.onpointerup=c.onpointercancel=()=>busy=cancel=null});
   return{svg,pick,draw};
 }
-// range picks knob ends around the default when the game sets no limits.
+// range picks slider ends around the default when the game sets no limits.
 function range(k){
   let[lo,hi]=k.limits||[];
   if(hi===undefined){const d=k.def[0];if(d===0)[lo,hi]=k.unit==='px'?[-20,20]:[-1,1];else[lo,hi]=d>0?[0,d*3]:[d*3,0]}
   const step=10**Math.floor(Math.log10((hi-lo)/100));
   return{min:lo,max:+hi.toFixed(6),step};
 }
-// dial is a rotary knob with its number field. It turns through 270 degrees, and 200 px of drag covers the range.
-function dial(key,label,g,unit,set,undo,face){
-  const turn=(e,a)=>e.setAttribute('transform',`rotate(${a} 22 22)`),ring={cx:22,cy:22,r:19,'stroke-width':4,pathLength:360,transform:'rotate(135 22 22)'};
-  const arc=mk('circle',{...ring,class:'arc'}),mark=mk('line',{x1:36,x2:44,y1:22,y2:22,'stroke-width':2,class:'mark'});
-  const tip=face?mk('text',{x:22,y:25.5,'text-anchor':'middle',class:'solid'},face):mk('line',{x1:27,x2:35,y1:22,y2:22,stroke:'var(--ink)','stroke-width':2.5,'stroke-linecap':'round'});
-  const knob=el('div',{className:'dial',tabIndex:0,title:'Drag up or right for more. Hold Shift for fine steps. Double-click to undo.'},
-    mk('svg',{width:44,height:44,viewBox:'0 0 44 44','aria-hidden':true},mk('circle',{...ring,stroke:'var(--line)','stroke-dasharray':'270 360'}),arc,mk('circle',{cx:22,cy:22,r:14,stroke:'var(--line)'}),tip,mark));
-  knob.setAttribute('role','slider');knob.setAttribute('aria-label',label);
+// slider is a small slider and its number field. The two show the same value.
+function slider(key,label,g,unit,set){
+  const track=el('div',{className:'track'},el('u'),el('i')),bar=el('div',{className:'slider',tabIndex:0,title:'Hold Shift for fine steps'},track);
+  bar.setAttribute('role','slider');bar.setAttribute('aria-label',label);
   const num=el('input',{type:'number',step:'any',ariaLabel:label,...(g.limits?{min:g.min,max:g.max}:{})});
   const part=v=>Math.min(1,Math.max(0,(v-g.min)/(g.max-g.min)));
   let value=0,id;
   const show=(v,before)=>{value=v;
-    arc.setAttribute('stroke-dasharray',`${part(v)*270} 360`);if(!face)turn(tip,135+part(v)*270);
-    if(before!==undefined)turn(mark,135+part(before)*270);
-    knob.setAttribute('aria-valuemin',Math.min(g.min,v));knob.setAttribute('aria-valuemax',Math.max(g.max,v));knob.setAttribute('aria-valuenow',v);knob.setAttribute('aria-valuetext',fmt(v)+(unit?' '+unit:''));
+    track.style.setProperty('--at',part(v)*100+'%');if(before!==undefined)track.style.setProperty('--was',part(before)*100+'%');
+    bar.setAttribute('aria-valuemin',Math.min(g.min,v));bar.setAttribute('aria-valuemax',Math.max(g.max,v));bar.setAttribute('aria-valuenow',v);bar.setAttribute('aria-valuetext',fmt(v)+(unit?' '+unit:''));
     if(!num.dirty&&num.value!==fmt(v))num.value=fmt(v)};
-  // A number typed beyond the ends stays reachable until it is turned back.
+  // A number typed beyond the ends stays reachable until it is moved back.
   const move=(to,from)=>{const v=+Math.min(Math.max(g.max,from),Math.max(Math.min(g.min,from),to)).toFixed(6);if(v!==value){show(v);set(v,id)}};
-  let at=null,raw=0,from=0,turning=false;
-  knob.onpointerdown=e=>{if(e.button)return;e.preventDefault();knob.focus({preventScroll:true});knob.setPointerCapture(e.pointerId);at=[e.clientX,e.clientY];raw=from=value;turning=false;id=uid()};
-  knob.onpointermove=e=>{if(!at)return;const d=e.clientX-at[0]-e.clientY+at[1];
-    // A few pixels of slack, so that a double-click does not turn the knob.
-    if(!turning&&Math.abs(d)<3)return;turning=true;busy=key;at=[e.clientX,e.clientY];
-    cancel=()=>{at=null;busy=cancel=null;move(from,from)};
-    const step=e.shiftKey?g.step/10:g.step;
-    raw=Math.min(Math.max(g.max,from),Math.max(Math.min(g.min,from),raw+d*(g.max-g.min)/200*(e.shiftKey?.1:1)));
-    move(Math.round(raw/step)*step,from)};
-  knob.onpointerup=knob.onpointercancel=knob.onlostpointercapture=()=>{if(at&&turning)busy=cancel=null;at=null};
-  knob.ondblclick=undo;
-  knob.onkeydown=e=>{const one=e.shiftKey?g.step/10:g.step,by={ArrowUp:one,ArrowRight:one,ArrowDown:-one,ArrowLeft:-one,PageUp:one*10,PageDown:-one*10}[e.key];
+  let x=null,width=1,raw=0,from=0;
+  const drag=fine=>{const step=fine?g.step/10:g.step;move(Math.round(raw/step)*step,from)};
+  bar.onpointerdown=e=>{if(e.button)return;e.preventDefault();bar.focus({preventScroll:true});bar.setPointerCapture(e.pointerId);
+    const r=track.getBoundingClientRect();x=e.clientX;width=r.width;raw=from=value;id=uid();busy=key;
+    cancel=()=>{x=busy=cancel=null;move(from,from)};
+    // The handle is taken where it is. A press beside it brings it there.
+    if(Math.abs(x-r.left-part(value)*width)>8){raw=g.min+(x-r.left)/width*(g.max-g.min);drag(e.shiftKey)}};
+  bar.onpointermove=e=>{if(x===null||e.clientX===x)return;raw+=(e.clientX-x)/width*(g.max-g.min)*(e.shiftKey?.1:1);x=e.clientX;drag(e.shiftKey)};
+  bar.onpointerup=bar.onpointercancel=bar.onlostpointercapture=()=>{if(x!==null)x=busy=cancel=null};
+  bar.onkeydown=e=>{const one=e.shiftKey?g.step/10:g.step,by={ArrowUp:one,ArrowRight:one,ArrowDown:-one,ArrowLeft:-one,PageUp:one*10,PageDown:-one*10}[e.key];
     if(by===undefined&&e.key!=='Home'&&e.key!=='End')return;
     e.preventDefault();e.stopPropagation();id='';move(by===undefined?g[e.key==='Home'?'min':'max']:value+by,value)};
+  num.onfocus=()=>num.select();
   num.oninput=()=>num.dirty=true;
+  // The browser would step by 1, which is far too much for a time in seconds.
+  num.onkeydown=e=>{const up={ArrowUp:1,ArrowDown:-1}[e.key];if(!up)return;
+    e.preventDefault();const to=(num.dirty?+num.value:value)+up*(e.shiftKey?g.step/10:g.step);num.dirty=false;id='';move(to,g.limits?value:to)};
   // The lab may make something else of a typed number, so the field follows it again.
   num.onchange=()=>{num.dirty=false;if(num.value!==''){set(+num.value);show(+num.value)}};
   num.onblur=()=>{num.dirty=false;show(value)};
-  return{knob,num,show,get value(){return value}};
+  return{bar,num,show,get value(){return value}};
 }
 function row(k){
   // The glow would hide the very change that the hand is making.
   const label=words(k.key.slice(k.key.indexOf('.')+1)),set=(v,turn)=>{glow('');waits[k.key]=(waits[k.key]||0)+1;send('set',{key:k.key,value:v,turn,version:aims[turn]||shownNow()}).then(()=>{waits[k.key]--;edited[k.key]=Date.now()})};
-  const revert=()=>{if(!card.classList.contains('changed'))return;send('undo',{key:k.key,version:shownNow()}).then(()=>edited[k.key]=0)};
-  const name=el('b',{className:'name',textContent:label,title:k.key+'\n'+k.where}),was=el('span',{className:'was'});
+  const revert=()=>{send('undo',{key:k.key,version:shownNow()}).then(()=>edited[k.key]=0)};
+  const name=el('span',{textContent:label}),title=el('b',{className:'name',title:k.key+'\n'+k.where},name),was=el('span',{className:'was'});
   const undo=el('button',{className:'undo',textContent:'↺',ariaLabel:'Undo '+label,onclick:revert}),card=el('div',{className:'knob'});
   let show;
-  if(k.kind==='curve'){const c=curveEditor(k,set);card.classList.add('curve');card.append(c.svg,el('div',{className:'about'},name,c.pick,undo));show=c.draw}
+  if(k.kind==='curve'){const c=curveEditor(k,set);card.classList.add('curve');card.append(c.svg,el('div',{className:'about'},title,c.pick,undo));show=c.draw}
   else if(k.kind==='color'){
     const c=el('input',{type:'color',ariaLabel:label,title:label}),code=el('input',{type:'text',className:'hex',ariaLabel:label+', color code',spellcheck:false});
     let turn;
     const go=(h,a,t)=>{const n=parseInt(h.slice(1),16);set([n>>16,n>>8&255,n&255,a],t)};
-    const a=dial(k.key,label+', how solid',{min:0,max:255,step:1,limits:true},'',(v,t)=>go(c.value,Math.round(v),t),revert,'Solid');
+    const a=slider(k.key,label+', how solid',{min:0,max:255,step:1,limits:true},'',(v,t)=>go(c.value,Math.round(v),t));
     c.onclick=()=>turn=uid();
     c.oninput=()=>{busy=k.key;code.value=c.value;go(c.value,a.value,turn)};c.onchange=c.onblur=()=>busy=null;
     code.oninput=()=>code.dirty=true;
     code.onchange=()=>{code.dirty=false;const m=/^#?([0-9a-f]{6})$/i.exec(code.value.trim());if(!m){code.value=c.value;return}c.value=code.value='#'+m[1].toLowerCase();go(c.value,a.value)};
     code.onblur=()=>{code.dirty=false;code.value=c.value};
-    card.classList.add('color');
-    card.append(name,el('div',{className:'face'},c,a.knob),el('div',{className:'value'},code,a.num),undo);
-    show=(v,before)=>{c.value=hex(v);if(!code.dirty)put(code,{value:c.value});a.show(v[3],before[3])};
+    card.append(c,title,undo,code,el('div',{className:'more'},'Solid',a.bar,a.num));
+    show=(v,before)=>{c.value=hex(v);c.style.setProperty('--solid',v[3]/255);if(!code.dirty)put(code,{value:c.value});a.show(v[3],before[3])};
   }else{
-    const d=dial(k.key,label,{...range(k),limits:k.limits},k.unit||'',(v,t)=>set([v],t),revert);
-    card.append(name,el('div',{className:'face'},was,d.knob,undo),el('div',{className:'value'},d.num,...(k.unit?[el('span',{textContent:k.unit})]:[])));
+    const d=slider(k.key,label,{...range(k),limits:k.limits},k.unit||'',(v,t)=>set([v],t));
+    card.append(title,undo,d.num,el('span',{className:'unit',textContent:k.unit||''}),el('div',{className:'more'},d.bar,was));
     show=(v,before)=>d.show(v[0],before[0]);
   }
   const lit=()=>{if(card.parentNode===$('#atgrid'))glow(k.key)};
-  card.onpointerenter=card.onfocusin=lit;card.onpointerleave=card.onfocusout=()=>glow('');
+  card.onpointerenter=card.onfocusin=lit;card.onfocusout=()=>glow('');
+  // A slider that was dragged keeps the focus, which would hold its card open.
+  card.onpointerleave=()=>{glow('');const f=document.activeElement;if(f.className==='slider'&&card.contains(f))f.blur()};
   return{card,was,show,name,label,undo};
 }
 function glow(key){if(key!==glowing){glowing=key;send('glow',{key})}}
@@ -315,7 +319,7 @@ function build(asked){
   for(const[title,ks]of plan){
     const grid=el('div',{className:'grid'});box.append(el('h2',{textContent:title}),grid);let section='',sec,n=0;
     for(const k of ks){const s=k.key.split('.')[0];if(s!==section){section=s;n=0;sec=el('div',{className:'sec'},el('h3',{textContent:words(s)}));grid.append(sec)}
-      const r=card(k);put(r.name,{textContent:r.label});sec.append(r.card);sec.style.setProperty('--n',n+=k.kind==='curve'?2:1)}
+      const r=card(k);put(r.name,{textContent:r.label});sec.append(r.card);sec.style.setProperty('--n',++n)}
   }
   if($('#body').contains(keep))keep.focus({preventScroll:true});
 }
@@ -374,7 +378,7 @@ function versions(s){
     {key:'before',id:'before',text:'Last commit',title:'Show the values of the last commit (0)'},
     {key:'yours',id:'yours',text:'Yours',title:'Show your values (1)'},
     ...s.versions.map(v=>({key:'v'+v.id,id:v.id,text:called(v),title:`Show version ${v.id} (key ${v.id}). Double-click to rename.`,version:v,isNew:fresh.has(v.id)})),
-    {key:'+',id:'+',text:s.versions.length?'+':'+ New version',title:s.showBefore?'Show yours or a version first':'Copy what you see into a new version, and turn knobs there. Your own values stay as they are.',off:s.showBefore}];
+    {key:'+',id:'+',text:s.versions.length?'+':'+ New version',title:s.showBefore?'Show yours or a version first':'Copy what you see into a new version, and change values there. Your own values stay as they are.',off:s.showBefore}];
   list($('#versions'),items,x=>x.key,()=>{const b=el('button',{onclick:async()=>{const x=b.item;
       if(x.id!=='+')return show(x.id);
       const made=await send('try');if(made)show(made.version)},
@@ -389,7 +393,7 @@ function versions(s){
   if(hidden)why='Watch each one, then keep the one you like best.';
   else{
     if(kept)why=`You kept number ${kept.n}: ${v?called(v):s.showBefore?'the last commit':'yours'}. `;
-    if(v){const c=v.changes;why+=['by '+who(v.by),v.why,c.length?c.slice(0,3).map(changed).join(', ')+(c.length>3?`, ${c.length-3} more`:''):'No changes yet. Turn a knob.'].filter(Boolean).join(' · ')}
+    if(v){const c=v.changes;why+=['by '+who(v.by),v.why,c.length?c.slice(0,3).map(changed).join(', ')+(c.length>3?`, ${c.length-3} more`:''):'No changes yet. Move a slider.'].filter(Boolean).join(' · ')}
   }
   put($('#why'),{textContent:why,title:why});put($('#about'),{hidden:!why});
   put($('#cols'),{hidden:!!hidden});
@@ -454,7 +458,7 @@ function render(){
     r.card.classList.toggle('changed',ch);r.card.classList.toggle('kept',!!v&&!v.changes.some(c=>c.key===k.key));
     put(r.undo,{title:v?'Take this value out of version '+v.id:'Back to the last commit'});
     const by=k.by&&k.by!=='person'&&k.by!=='file'?k.by:'';if((r.card.dataset.by||'')!==by){if(by)r.card.dataset.by=by;else delete r.card.dataset.by}
-    put(r.was,{textContent:ch&&k.kind==='number'?'was\n'+fmt(k.before[0]):''});
+    put(r.was,{textContent:ch&&k.kind==='number'?'was '+fmt(k.before[0]):''});
     // Draw again only for news, or after the person let go of this value.
     if(busy===k.key||waits[k.key]||Date.now()-(edited[k.key]||0)<=500)r.drawn=null;else{const now=k.value+'|'+k.before;if(r.drawn!==now){r.drawn=now;r.show(k.value,k.before)}}}
 }
@@ -482,7 +486,7 @@ $('#delete').onclick=()=>{if(confirm(`Delete the clip "${st.clips[st.cur]}"?`))s
 $('#undoall').onclick=()=>{if(confirm('Undo every change since the last commit?'))send('undoAll')};
 $('#rebuild').onclick=()=>send('rebuild');
 new ResizeObserver(()=>document.documentElement.style.setProperty('--top',$('header').offsetHeight+'px')).observe($('header'));
-new ResizeObserver(([e])=>e.contentRect.width&&$('#body').style.setProperty('--cols',Math.max(2,Math.floor((e.contentRect.width+6)/110)))).observe($('#body'));
+new ResizeObserver(([e])=>e.contentRect.width&&$('#body').style.setProperty('--cols',Math.max(1,Math.floor((e.contentRect.width+6)/206)))).observe($('#body'));
 $('#all').onchange=$('#find').oninput=()=>build(true);
 const addNote=async()=>{
   const t=$('#note').value,p=st.point;
