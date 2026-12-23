@@ -3,4 +3,5 @@ go.work
 go.work.sum
 /feel
 /feel.exe
+feel.versions.json
 CLAUDE.local.md

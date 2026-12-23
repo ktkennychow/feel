@@ -41,6 +41,8 @@ Try it for ten minutes with a real clip, then choose from the list below.
 3. **"Copy changes" gives readable lines, no longer JSON.** The JSON is still at the bottom of the page. Recommended: keep.
 4. **Large rounding in the real game is slow in the game itself.** Boxes at 8 and tiles at 20 made 278 of 359 pictures late, in the old lab too. At 0 it was none of 542. Players would feel it, so check it there.
 
+**Answered by the owner on 2026-12-23, after the night:** yes to 1, 2 and 3. `main` now holds `next`. v0.1.0 never had a tag, so v0.2.0 is the first one. Push `main`, wait until the checks pass on Mac, Windows and Linux, and only then tag.
+
 ## Decisions
 
 | When | Decision | Why | Evidence | Result |

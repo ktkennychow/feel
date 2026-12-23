@@ -94,7 +94,7 @@ After a code change, choose "Rebuild after a code change".
 |---|---|
 | `feel.json` | Values that differ from the defaults in the code. The game ships with it. |
 | `feel-clips.json` | Your clips and notes. The game does not use it. |
-| `feel.versions.json` | Versions you have not taken or dropped yet. It is gone when there are none. The game does not use it. |
+| `feel.versions.json` | Versions you have not taken or dropped yet. It is gone when there are none. The game does not use it. Add it to `.gitignore`. |
 
 All are small, sorted and easy to review. Open only one lab on the same files. "Copy changes" gives one line for each change, with old value, new value, and file and line, and one for each note. It is ready to paste to a coworker or an agent.
 
@@ -113,7 +113,7 @@ A coding agent can work in the lab at the same time as you, over HTTP. It offers
 To install one version:
 
 ```sh
-go get github.com/ktkennychow/feel@v0.1.0
+go get github.com/ktkennychow/feel@v0.2.0
 ```
 
 The game and the lab always use the same version, because both come from the game's `go.mod`. While the version starts with `0.`, a new minor version (`0.2.0`) may change the API or the files. A patch (`0.1.1`) never does. [CHANGELOG.md](CHANGELOG.md) says what changed.

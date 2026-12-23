@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.2.0 - 2026-12-23
+
+The first version with a tag. It includes everything under v0.1.0.
+
 ### The lab
 
 - Click anything in the game window to see the values behind it. Moving over a value lights up what it changes.
@@ -29,7 +33,7 @@
 
 ## v0.1.0 - 2026-12-23
 
-The first version.
+The first version. It was never tagged, so install v0.2.0.
 
 ### The library
 
