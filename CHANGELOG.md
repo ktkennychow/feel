@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.0 - 2026-12-23
+
 - Sliders and number fields replace the knobs. Each value is one line, and its slider opens when the pointer is over it. Nothing around it moves.
 - The Up and Down keys in a number field change it in small steps, and Shift makes them finer.
 - Double-click no longer undoes a value. The ↺ button does.
