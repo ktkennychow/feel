@@ -35,6 +35,9 @@ then press `more` and `next` a few times, `word`, keep the last 6 s, and ask `/a
 - One tuned value holds for every place that reads the key. Tuning places apart needs a key per place.
 - Ideas that need the owner's yes: a button or command that sets several keys at once, and a mark on a card whose default differs by place.
 - A clip made from a moment ends 1.5 s after it, so a longer chain needs its end moved.
+- Not tested: scrolling the column of items inside a clip, and Reduce Motion, which is a system setting.
+- Proposed, not done: a `feel-clips.json` and a small probe script for `examples/stress`, so the timings can be measured again without clicking.
+- Proposed, not done: a seeded test in `cmd/feel/log_test.go` that runs many histories and checks that going all the way back restores the start. A temporary one found the lost step in `b8f3572`.
 
 ## Next step
 Land the branch on `main`, then ask the owner whether to release it.
