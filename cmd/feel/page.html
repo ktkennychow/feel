@@ -422,6 +422,15 @@ function side(s){
     (line,e)=>{line.n=e.n;const[what,by]=line.firstChild.children;
       put(what,{textContent:e.n?step(e):'When the lab started'});put(by,{textContent:e.n?` · ${e.by==='person'?'':e.by+' · '}${age(e.at)}`:''})});
 }
+// stack gives moments that are close together lines of their own, so that their
+// names stay readable.
+function stack(box){
+  const rows=[];
+  for(const s of box.children){const{left,right}=s.getBoundingClientRect();
+    let i=rows.findIndex(row=>row.every(([l,r])=>right+4<=l||left>=r+4));if(i<0)i=rows.push([])-1;
+    rows[i].push([left,right]);s.style.top=i*13+'px'}
+  box.style.height=Math.max(1,rows.length)*13+'px';
+}
 function render(){
   const s=st,live=s.cur<0,sec=n=>(n/s.tps).toFixed(2),shown=s.cur+(s.clips[s.cur]||'');
   if(shown!==clipShown){clipShown=shown;moments.clear();$('#name').value=s.clips[s.cur]||''}
@@ -444,8 +453,8 @@ function render(){
     put($('#play'),{textContent:s.run?'Pause':'Play'});
     put($('#time'),{max:String(s.len)});if(!scrubbing)put($('#time'),{value:String(s.pos)});
     put($('#clock'),{textContent:sec(s.pos)+' / '+sec(s.len)+' s'});
-    const key=JSON.stringify([s.marks,s.len]);
-    if(key!==drawnMarks){drawnMarks=key;$('#marks').replaceChildren(...s.marks.filter(m=>m.tick<=s.len).map(m=>el('span',{className:m.tick>s.len*.75?'late':'',textContent:m.name==='Press'?'▾':m.tick>s.len*.75?m.name+' ▾':'▾ '+m.name,style:`left:${m.tick/s.len*100}%`})));}
+    const key=JSON.stringify([s.marks,s.len,$('#marks').clientWidth]);
+    if(key!==drawnMarks){drawnMarks=key;$('#marks').replaceChildren(...s.marks.filter(m=>m.tick<=s.len).map(m=>el('span',{className:m.tick>s.len*.75?'late':'',textContent:m.name==='Press'?'▾':m.tick>s.len*.75?m.name+' ▾':'▾ '+m.name,style:`left:${m.tick/s.len*100}%`})));stack($('#marks'))}
     notes(s);
   }
   for(const b of $('#speeds').children)put(b,{ariaPressed:String(+b.dataset.v===s.speed)});

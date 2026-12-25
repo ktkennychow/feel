@@ -4,6 +4,7 @@
 
 - Fixed: in a game with hundreds of values, pointing ran out of time before it reached curves and plain numbers that act on movement. It now tries them first, and says so when it runs out of time.
 - Fixed: a value that the game reads with another default in each place showed the first default it had read, and setting it to that number wrote nothing. The lab now shows a default that is on screen, and once it has read two of them it keeps any number you set.
+- Fixed: the names of moments close together were printed over each other above the clip. They now stack.
 
 ## v0.3.0 - 2026-12-23
 
