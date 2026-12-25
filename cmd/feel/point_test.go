@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -38,5 +39,20 @@ func TestNudgeMovesAValueWithinItsLimits(t *testing.T) {
 		if got := nudge(tc.knob, tc.value); !slices.Equal(got, tc.want) {
 			t.Errorf("%s %v became %v, want %v", tc.knob.Kind, tc.value, got, tc.want)
 		}
+	}
+}
+
+// Replays can run out of time, so what one replay can rule out goes first.
+func TestPlainNumbersAreReplayedFirstAndTimesAlone(t *testing.T) {
+	var got [][]string
+	for _, group := range replayOrder([]wire.Knob{{Key: "size", Unit: "px"}, {Key: "time", Unit: "s"}, {Key: "allMotion.time"}, {Key: "curve"}}) {
+		var keys []string
+		for _, k := range group {
+			keys = append(keys, k.Key)
+		}
+		got = append(got, keys)
+	}
+	if want := [][]string{{"allMotion.time", "curve"}, {"time"}, {"size"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("replayed %v, want %v", got, want)
 	}
 }

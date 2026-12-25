@@ -252,6 +252,11 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 			other[k.Key] = nudge(k, current(k))
 			return other
 		}
+		moves := func(picture []byte) bool {
+			mask, _ := differ(base, picture, noise)
+			_, near := measure(mask, p.mw, where, margin*float64(p.mw)/g.w)
+			return near
+		}
 		record := func(knob wire.Knob, picture []byte, how string) {
 			mask, n := differ(base, picture, noise)
 			if n == 0 {
@@ -320,11 +325,16 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 		// Some values are only read in Update, so only a whole replay shows them.
 		later := slices.DeleteFunc(slices.Clone(knobs), func(k wire.Knob) bool { return k.Kind == "color" || p.masks[k.Key] != nil })
 		start := time.Now()
-		// replay tries values together, and splits them only when something moved.
-		// Most sounds are cleared in one replay that way.
+		left := 0 // values there was no time for
+		// replay tries values together, and splits them only when they move the
+		// spot. Most sounds are cleared in one replay that way.
 		var replay func(knobs []wire.Knob) error
 		replay = func(knobs []wire.Knob) error {
-			if len(knobs) == 0 || time.Since(start) > replays {
+			if len(knobs) == 0 {
+				return nil
+			}
+			if time.Since(start) > replays {
+				left += len(knobs)
 				return nil
 			}
 			other := maps.Clone(values)
@@ -345,7 +355,7 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 				record(knobs[0], pictures[0], "replay")
 				return nil
 			}
-			if _, n := differ(base, pictures[0], noise); n == 0 {
+			if !moves(pictures[0]) {
 				return nil
 			}
 			half := len(knobs) / 2
@@ -354,17 +364,40 @@ func (l *lab) search(s subject, p *pointing) func(*job) error {
 			}
 			return replay(knobs[half:])
 		}
-		// A size or a time likely shows, so each gets a replay of its own.
-		var others []wire.Knob
-		for _, k := range later {
-			if k.Unit == "" {
-				others = append(others, k)
-			} else if err := replay([]wire.Knob{k}); err != nil {
+		for _, group := range replayOrder(later) {
+			if err := replay(group); err != nil {
 				return err
 			}
 		}
-		return replay(others)
+		if left > 0 {
+			p.Message = fmt.Sprintf("It ran out of time before it could check %d values that may matter only in movement.", left)
+		}
+		return nil
 	}
+}
+
+// replayOrder groups the values that only a replay can check, in the order to
+// try them. Curves and plain numbers go first and together, so that one replay
+// rules them all out when none matters. A time or a size gets a replay of its
+// own: allMotion.time stretches every time, and the two changed together
+// nearly cancel out.
+func replayOrder(knobs []wire.Knob) [][]wire.Knob {
+	var plain, times, sizes []wire.Knob
+	for _, k := range knobs {
+		switch k.Unit {
+		case "":
+			plain = append(plain, k)
+		case "s":
+			times = append(times, k)
+		default:
+			sizes = append(sizes, k)
+		}
+	}
+	groups := [][]wire.Knob{plain}
+	for _, k := range append(times, sizes...) {
+		groups = append(groups, []wire.Knob{k})
+	}
+	return groups
 }
 
 // at reads the query of a question about a spot and returns the job that

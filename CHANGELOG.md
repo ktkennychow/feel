@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: in a game with hundreds of values, pointing ran out of time before it reached curves and plain numbers that act on movement. It now tries them first, and says so when it runs out of time.
+
 ## v0.3.0 - 2026-12-23
 
 - Sliders and number fields replace the knobs. Each value is one line, and its slider opens when the pointer is over it. Nothing around it moves.
