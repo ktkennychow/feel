@@ -423,3 +423,32 @@ func TestAnotherCanSetAValueThatIsLeftToTheGameAgain(t *testing.T) {
 	// An agent says which value it saw, which is the default on screen.
 	must(t, l, "agent", request{Op: "set", Key: "tile.radius", Value: []float64{7}, From: []float64{8}})
 }
+
+// What a step taken back says goes to the history, so it names the number.
+func TestTakingBackATakeSaysWhichNumberIsBack(t *testing.T) {
+	l := tunedLab(t)
+	reads(l, 13)
+	must(t, l, "agent", request{Op: "try", Values: map[string][]float64{"tile.radius": {20}}})
+	must(t, l, person, request{Op: "take", Text: "A"})
+	must(t, l, person, request{Op: "back"})
+	if got := l.log[len(l.log)-1].Changes[0].To; radius(l) != nil || !slices.Equal(got, []float64{13}) {
+		t.Fatalf("file holds %v and the history says %v", radius(l), got)
+	}
+}
+
+func TestATurnKeepsItsStepWhenADefaultArrivesDuringIt(t *testing.T) {
+	l := tunedLab(t)
+	reads(l, 13)
+	turn := func(v float64) request {
+		r := set("tile.radius", v)
+		r.Turn = "drag"
+		return r
+	}
+	must(t, l, person, turn(20))
+	reads(l, 8)
+	must(t, l, person, turn(13)) // where it began, but now in the file
+	must(t, l, person, request{Op: "back"})
+	if got := radius(l); got != nil {
+		t.Fatalf("taking the turn back left %v", got)
+	}
+}

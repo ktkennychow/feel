@@ -182,7 +182,7 @@ func (l *lab) turned(by string, v *version, turn string, d delta) {
 			}
 			e.Changes[0].To, e.Changes[0].unsetTo = d.To, d.unsetTo
 			e.updated, e.after = time.Now(), maps.Clone(l.tuned)
-			if !e.told && same(e.Changes[0].From, d.To, d.color) {
+			if !e.told && same(e.Changes[0].From, d.To, d.color) && e.Changes[0].unsetFrom == d.unsetTo {
 				l.log = l.log[:n-1]
 			}
 			return
@@ -490,6 +490,12 @@ func (l *lab) travel(by string, back bool) error {
 	}
 	l.write(v, apply)
 	l.push()
+	// The history names the number that is back, also when the file holds none.
+	for i, d := range apply {
+		if v == nil && d.To == nil {
+			apply[i].To = l.nums(l.tuned, d.Key)
+		}
+	}
 	if len(kept) > 0 {
 		l.message = "Left as it is, because it was changed since: " + strings.Join(kept, ", ")
 	}
