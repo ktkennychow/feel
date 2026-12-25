@@ -113,7 +113,7 @@ A coding agent can work in the lab at the same time as you, over HTTP. It offers
 To install one version:
 
 ```sh
-go get github.com/ktkennychow/feel@v0.3.0
+go get github.com/ktkennychow/feel@v0.3.1
 ```
 
 The game and the lab always use the same version, because both come from the game's `go.mod`. While the version starts with `0.`, a new minor version (`0.2.0`) may change the API or the files. A patch (`0.1.1`) never does. [CHANGELOG.md](CHANGELOG.md) says what changed.
