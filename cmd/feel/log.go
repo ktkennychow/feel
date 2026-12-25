@@ -28,6 +28,10 @@ type delta struct {
 	From  []float64 `json:"from"`
 	To    []float64 `json:"to"`
 	color bool
+
+	// The person's values did not hold the key, before or after. The default
+	// that From or To then shows may change later, so it is not to be written.
+	unsetFrom, unsetTo bool
 }
 
 // entry is one line of the log.
@@ -82,12 +86,14 @@ func same(a, b []float64, color bool) bool {
 	return reflect.DeepEqual(values.Value{Nums: a, Color: color}.Plain(), values.Value{Nums: b, Color: color}.Plain())
 }
 
-// nums returns what m gives the game for key, or nil if nobody knows.
+// nums returns what m gives the game for key, or nil if nobody knows. It is
+// also nil for a value with several defaults that m leaves to the game.
 func (l *lab) nums(m map[string]values.Value, key string) []float64 {
-	if k, err := l.knob(key); err == nil {
-		return valueOr(m, k).Nums
+	k, err := l.knob(key)
+	if _, ok := m[key]; err != nil || (!ok && k.Varies) {
+		return m[key].Nums
 	}
-	return m[key].Nums
+	return valueOr(m, k).Nums
 }
 
 // current returns what a version holds for key, or the person's value.
@@ -104,7 +110,10 @@ func (l *lab) diff(from, to map[string]values.Value) []delta {
 	var out []delta
 	for _, key := range slices.Compact(keys) {
 		k, _ := l.knob(key)
-		d := delta{key, l.nums(from, key), l.nums(to, key), k.Kind == "color" || from[key].Color || to[key].Color}
+		d := delta{Key: key, From: l.nums(from, key), To: l.nums(to, key), color: k.Kind == "color" || from[key].Color || to[key].Color}
+		_, inFrom := from[key]
+		_, inTo := to[key]
+		d.unsetFrom, d.unsetTo = !inFrom, !inTo
 		if !same(d.From, d.To, d.color) {
 			out = append(out, d)
 		}
@@ -112,20 +121,24 @@ func (l *lab) diff(from, to map[string]values.Value) []delta {
 	return out
 }
 
-// write puts the new values into a version, or into the person's values.
+// write puts the new values into a version, or into the person's values, and
+// notes in changes what the person's values held.
 func (l *lab) write(v *version, changes []delta) {
-	for _, d := range changes {
+	for i, d := range changes {
 		into := l.tuned
 		if v != nil {
 			into = v.Values
 		}
+		_, had := into[d.Key]
 		k, err := l.knob(d.Key)
-		if d.To == nil || (v == nil && err == nil && slices.Equal(d.To, k.Def)) {
+		if d.To == nil || (v == nil && err == nil && !k.Varies && slices.Equal(d.To, k.Def)) {
 			delete(into, d.Key)
 		} else {
 			into[d.Key] = values.Value{Nums: d.To, Color: d.color}
 		}
 		if v == nil {
+			_, has := into[d.Key]
+			changes[i].unsetFrom, changes[i].unsetTo = !had, !has
 			l.edited(d.Key)
 		}
 	}
@@ -167,7 +180,8 @@ func (l *lab) turned(by string, v *version, turn string, d delta) {
 				l.seq++
 				e.N, e.told = l.seq, true
 			}
-			e.Changes[0].To, e.updated, e.after = d.To, time.Now(), maps.Clone(l.tuned)
+			e.Changes[0].To, e.Changes[0].unsetTo = d.To, d.unsetTo
+			e.updated, e.after = time.Now(), maps.Clone(l.tuned)
 			if !e.told && same(e.Changes[0].From, d.To, d.color) {
 				l.log = l.log[:n-1]
 			}
@@ -233,6 +247,10 @@ func (l *lab) protect(by string, v *version, d delta, from []float64) error {
 	shown := l.current(v, d.Key)
 	if shown == nil {
 		shown = l.current(nil, d.Key)
+	}
+	if shown == nil {
+		k, _ := l.knob(d.Key)
+		shown = k.Def // left to the game, so the sender saw its default
 	}
 	if from != nil && same(from, shown, d.color) {
 		return nil
@@ -312,7 +330,7 @@ func (l *lab) setValue(r request) error {
 		}
 		d.To = fit(k, r.Value)
 	case v == nil:
-		d.To = valueOr(l.before, k).Nums
+		d.To = l.nums(l.before, k.Key)
 	}
 	changed := !same(d.From, d.To, d.color)
 	if changed {
@@ -329,7 +347,9 @@ func (l *lab) setValue(r request) error {
 	if !changed {
 		return nil
 	}
-	l.write(v, []delta{d})
+	changes := []delta{d}
+	l.write(v, changes)
+	d = changes[0]
 	if r.Op == "set" {
 		l.turned(r.by, v, r.Turn, d)
 	} else {
@@ -438,15 +458,22 @@ func (l *lab) travel(by string, back bool) error {
 	var kept []string
 	if s.Do != "try" && s.Do != "drop" {
 		for _, d := range s.Changes {
-			want, to := d.To, d.From
+			want, to, wantUnset, toUnset := d.To, d.From, d.unsetTo, d.unsetFrom
 			if !back {
-				want, to = d.From, d.To
+				want, to, wantUnset, toUnset = d.From, d.To, d.unsetFrom, d.unsetTo
 			}
-			if (v != nil && !slices.Contains(l.versions, v)) || !same(l.current(v, d.Key), want, d.color) || (back && l.changedSince(s, d.Key)) {
+			now := l.current(v, d.Key)
+			if _, ok := l.tuned[d.Key]; v == nil && !ok && wantUnset {
+				now = want // still left to the game, whatever its default is now
+			}
+			if (v != nil && !slices.Contains(l.versions, v)) || !same(now, want, d.color) || (back && l.changedSince(s, d.Key)) {
 				kept = append(kept, d.Key)
 				continue
 			}
-			apply = append(apply, delta{d.Key, want, to, d.color})
+			if v == nil && toUnset {
+				to = nil
+			}
+			apply = append(apply, delta{Key: d.Key, From: want, To: to, color: d.color})
 		}
 	}
 	s.taken, s.redo = back, back

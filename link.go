@@ -46,6 +46,7 @@ type knob struct {
 	wire.Knob
 	ticks int   // how many ticks read it since the lab began to watch
 	last  int64 // the last of them
+	stale bool  // the lab was told another default
 }
 
 // init connects before the game starts, so its first value is already tuned.
@@ -124,6 +125,11 @@ func init() {
 func collect() wire.FromGame {
 	mu.Lock()
 	defer mu.Unlock()
+	for _, k := range knobs {
+		if k.stale {
+			fresh, k.stale = append(fresh, k.Knob), false
+		}
+	}
 	m := wire.FromGame{Knobs: fresh, Actions: actions, Clock: clock}
 	fresh, actions, clock = nil, nil, false
 	if watching && ticks > 0 {
@@ -145,6 +151,7 @@ func note(key, kind, unit string, def, limits []float64) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
+	t := ebiten.Tick()
 	k := knobs[key]
 	if k == nil {
 		k = &knob{Knob: wire.Knob{Key: key, Kind: kind, Unit: unit, Def: slices.Clone(def), Limits: slices.Clone(limits)}}
@@ -154,8 +161,11 @@ func note(key, kind, unit string, def, limits []float64) {
 		}
 		knobs[key] = k
 		fresh = append(fresh, k.Knob)
+	} else if !slices.Equal(k.Def, def) && (!k.Varies || t != k.last) {
+		// A game that reads several defaults in one tick would otherwise be
+		// reported again and again, so later ticks go by their first read.
+		k.Def, k.Varies, k.stale = slices.Clone(def), true, true
 	}
-	t := ebiten.Tick()
 	if t != lastTick {
 		ticks++
 		lastTick = t

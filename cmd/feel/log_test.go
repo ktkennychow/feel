@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -339,4 +340,86 @@ func TestDroppedVersionComesBackBesideTheScreen(t *testing.T) {
 	if l.version("A") == nil || l.showing != "" || l.message != "Version A is back." {
 		t.Fatalf("showing %q, message %q", l.showing, l.message)
 	}
+}
+
+func TestValueWithSeveralDefaultsKeepsTheOneChosen(t *testing.T) {
+	l := tunedLab(t)
+	scout, screen := &guest{}, &guest{}
+	l.active = screen
+	read := func(g *guest, def float64) {
+		g.inbox = []wire.FromGame{{Knobs: []wire.Knob{{Key: "tile.radius", Kind: "number", Def: []float64{def}}}}}
+		l.hear(g)
+	}
+	read(scout, 13) // a replay of another level
+	read(screen, 8) // the level on screen
+	if k, _ := l.knob("tile.radius"); k.Def[0] != 8 {
+		t.Errorf("the lab shows %v while the screen uses 8", k.Def[0])
+	}
+	// 13 is one level's default, but not the one on screen.
+	must(t, l, person, set("tile.radius", 13))
+	if got := l.tuned["tile.radius"].Nums; !slices.Equal(got, []float64{13}) {
+		t.Errorf("set to 13 kept %v", got)
+	}
+	// 8 is this level's default, and still has to reach the other levels.
+	must(t, l, person, set("tile.radius", 8))
+	if got := l.tuned["tile.radius"].Nums; !slices.Equal(got, []float64{8}) {
+		t.Errorf("set to 8 kept %v", got)
+	}
+	if c := l.share().Changes; len(c) != 1 || c[0].From != nil {
+		t.Errorf("changes since the commit: %+v", c)
+	}
+	must(t, l, person, request{Op: "undo", Key: "tile.radius"})
+	if v, ok := l.tuned["tile.radius"]; ok {
+		t.Errorf("undo left %v in the file instead of each level's default", v.Nums)
+	}
+}
+
+// reads makes l hear its game on screen read tile.radius with the default def.
+func reads(l *lab, def float64) {
+	if l.active == nil {
+		l.active = &guest{}
+	}
+	l.active.inbox = []wire.FromGame{{Knobs: []wire.Knob{{Key: "tile.radius", Kind: "number", Def: []float64{def}}}}}
+	l.hear(l.active)
+}
+
+func radius(l *lab) []float64 { return l.tuned["tile.radius"].Nums }
+
+// A step remembers that a value was not in the file, so that a default the lab
+// learns later does not change what taking it back means.
+func TestStepsStillGoBackAndForthAfterAnotherDefaultIsRead(t *testing.T) {
+	l := tunedLab(t)
+	reads(l, 13)
+	must(t, l, person, set("tile.radius", 20))
+	reads(l, 8)
+	must(t, l, person, request{Op: "back"})
+	if got := radius(l); got != nil {
+		t.Errorf("taking back the first set left %v in the file", got)
+	}
+	must(t, l, person, request{Op: "forward"})
+	if got := radius(l); !slices.Equal(got, []float64{20}) {
+		t.Errorf("doing it again gave %v", got)
+	}
+
+	l = tunedLab(t)
+	reads(l, 13)
+	must(t, l, person, set("tile.radius", 20))
+	settle(l)
+	must(t, l, person, request{Op: "undo", Key: "tile.radius"})
+	reads(l, 8)
+	must(t, l, person, request{Op: "back"})
+	if got := radius(l); !slices.Equal(got, []float64{20}) {
+		t.Errorf("taking back the undo gave %v, %q", got, l.message)
+	}
+}
+
+func TestAnotherCanSetAValueThatIsLeftToTheGameAgain(t *testing.T) {
+	l := tunedLab(t)
+	reads(l, 13)
+	reads(l, 8)
+	must(t, l, person, set("tile.radius", 12))
+	settle(l)
+	must(t, l, person, request{Op: "undo", Key: "tile.radius"})
+	// An agent says which value it saw, which is the default on screen.
+	must(t, l, "agent", request{Op: "set", Key: "tile.radius", Value: []float64{7}, From: []float64{8}})
 }

@@ -118,7 +118,7 @@ Places are in the coordinates the game draws in, which are `screen` wide and hig
 
 | Field | Holds |
 |---|---|
-| `knobs` | One entry for each value the game has read: `key`, `kind` (number, color or curve), `unit`, `value` on screen, `before`, `by`, `def`, `limits` if there are any, `where` (file and line), `part` (how much of the clip uses it, from 0 to 1) |
+| `knobs` | One entry for each value the game has read: `key`, `kind` (number, color or curve), `unit`, `value` on screen, `before`, `by`, `def`, `varies` when the game reads it with more than one default (`def` is then one the screen uses, and a tuned value replaces them all), `limits` if there are any, `where` (file and line), `part` (how much of the clip uses it, from 0 to 1) |
 | `showing`, `versions` | What is on screen (`yours`, `before` or a letter), and every version with its `changes` |
 | `last`, `history` | The number to wait from, and the last 40 steps |
 | `clips`, `cur` | Clip names, and the open one (-1 in play) |
@@ -158,7 +158,7 @@ The pictures show layout, color and where things are at each time. They do not l
 Check every change:
 
 ```sh
-go vet ./... && go vet -tags ebitenginevmguest . ./examples/... && go test ./...
+go vet ./... && go vet -tags ebitenginevmguest . ./examples/... && go test ./... && go test -tags ebitenginevmguest .
 ```
 
 | Folder | Holds |

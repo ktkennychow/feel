@@ -180,6 +180,10 @@ func bezier(a, b, s float64) float64 {
 // Version changes whenever a tuned value changes. Compare it to rebuild
 // anything made from tuned values ahead of time, such as cached images or
 // generated sounds.
+//
+// The lab only counts a value as on screen in the ticks that read it. To have
+// it show up for a cached picture, read the values where the picture is drawn
+// and key the cache by them instead.
 func Version() uint64 { return version.Load() }
 
 // Element reports where something the player can press is on this tick, in the

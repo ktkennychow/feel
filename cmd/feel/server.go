@@ -86,13 +86,12 @@ func (l *lab) changeable() []string {
 }
 
 func (l *lab) plain(m map[string]values.Value, key string) any {
-	if k, err := l.knob(key); err == nil {
-		return valueOr(m, k).Plain()
+	nums := l.nums(m, key)
+	if nums == nil {
+		return nil
 	}
-	if v, ok := m[key]; ok {
-		return v.Plain()
-	}
-	return nil
+	k, _ := l.knob(key)
+	return values.Value{Nums: nums, Color: k.Kind == "color" || m[key].Color}.Plain()
 }
 
 func valueOr(m map[string]values.Value, k wire.Knob) values.Value {

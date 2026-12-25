@@ -10,6 +10,9 @@ type Knob struct {
 	Def    []float64 `json:"def"`
 	Limits []float64 `json:"limits,omitempty"`
 	Where  string    `json:"where"`
+	// Varies says that the game reads the value with more than one default,
+	// such as one per level. Def is then the one it read last.
+	Varies bool `json:"varies,omitempty"`
 }
 
 // Element is something the player can press, in the coordinates the game
@@ -48,7 +51,7 @@ type FromLab struct {
 
 // FromGame is a message to the lab.
 type FromGame struct {
-	Knobs   []Knob         `json:"knobs,omitempty"` // values read for the first time
+	Knobs   []Knob         `json:"knobs,omitempty"` // values read for the first time, or with a new default
 	Used    map[string]int `json:"used,omitempty"`  // in how many ticks each value was read
 	Ticks   int            `json:"ticks,omitempty"` // ticks that Used covers
 	Actions []Action       `json:"actions,omitempty"`

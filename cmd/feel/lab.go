@@ -325,11 +325,8 @@ func (l *lab) welcome() {
 
 func (l *lab) hear(g *guest) {
 	for _, m := range g.receive() {
-		g.knobs = append(g.knobs, m.Knobs...)
 		for _, k := range m.Knobs {
-			if !slices.ContainsFunc(l.knobs, func(o wire.Knob) bool { return o.Key == k.Key }) {
-				l.knobs = append(l.knobs, k)
-			}
+			l.heard(g, k)
 		}
 		if m.Split > 0 {
 			g.split = m.Split
@@ -355,6 +352,27 @@ func (l *lab) hear(g *guest) {
 				l.marks = append(l.marks, moment{a.Name, at})
 			}
 		}
+	}
+}
+
+// heard takes over what g says about a value. A game may read one with more
+// than one default, and the lab then shows that of the game on screen.
+func (l *lab) heard(g *guest, k wire.Knob) {
+	same := func(o wire.Knob) bool { return o.Key == k.Key }
+	if i := slices.IndexFunc(g.knobs, same); i < 0 {
+		g.knobs = append(g.knobs, k)
+	} else {
+		g.knobs[i] = k
+	}
+	i := slices.IndexFunc(l.knobs, same)
+	if i < 0 {
+		l.knobs = append(l.knobs, k)
+		return
+	}
+	known := &l.knobs[i]
+	known.Varies = known.Varies || k.Varies || !slices.Equal(known.Def, k.Def)
+	if g == l.active {
+		known.Def = k.Def
 	}
 }
 
@@ -432,6 +450,10 @@ func (l *lab) toward(g *guest, c *clip, goal int, missing func(string), until ti
 func (l *lab) swap() {
 	l.retire(&l.active)
 	l.active, l.warm = l.warm, nil
+	// What it said while it waited did not count for the screen yet.
+	for _, k := range l.active.knobs {
+		l.heard(l.active, k)
+	}
 	l.active.hush()
 	l.active.tell(wire.FromLab{Watch: true})
 	l.waited, l.acc = 0, 0

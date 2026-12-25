@@ -121,6 +121,8 @@ The game and the lab always use the same version, because both come from the gam
 ## Good to know
 
 - Values that are read once at start need one more line: compare `feel.Version()` to know when to build them again.
+- Read a value where you use what was made from it, not only where you make it. A cached picture can be keyed by the values themselves: the lab then sees that they are on screen, and only the pictures that changed are made again. Reading costs next to nothing.
+- A key holds one tuned value. If each level reads it with its own default, tuning it makes all levels the same. Give each level its own key to tune them apart.
 - Nothing of the lab is in a normal build. There, reading a value is a map lookup.
 - A clip replays from the start of the game, so clips recorded in the first minutes loop best.
 - Pointing needs a game that draws the same moment the same way twice. Values that change nothing at that moment, such as a sound, are not found.
@@ -129,10 +131,10 @@ The game and the lab always use the same version, because both come from the gam
 ## Change feel itself
 
 ```sh
-go vet ./... && go vet -tags ebitenginevmguest . && go test ./...
+go vet ./... && go vet -tags ebitenginevmguest . && go test ./... && go test -tags ebitenginevmguest .
 ```
 
-`link.go` is only built into a game that the lab runs, so it needs its own `go vet`.
+`link.go` is only built into a game that the lab runs, so it needs its own `go vet` and `go test`.
 
 To try a change in a game before you publish it, run `go work init . ../feel` in the game's folder. Delete `go.work` afterwards, and keep it out of git.
 

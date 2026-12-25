@@ -273,9 +273,9 @@ function row(k){
     card.append(c,title,undo,code,el('div',{className:'more'},'Solid',a.bar,a.num));
     show=(v,before)=>{c.value=hex(v);c.style.setProperty('--solid',v[3]/255);if(!code.dirty)put(code,{value:c.value});a.show(v[3],before[3])};
   }else{
-    const d=slider(k.key,label,{...range(k),limits:k.limits},k.unit||'',(v,t)=>set([v],t));
+    const ends={...range(k),limits:k.limits},d=slider(k.key,label,ends,k.unit||'',(v,t)=>set([v],t));
     card.append(title,undo,d.num,el('span',{className:'unit',textContent:k.unit||''}),el('div',{className:'more'},d.bar,was));
-    show=(v,before)=>d.show(v[0],before[0]);
+    show=(v,before,now=k)=>{Object.assign(ends,range(now));d.show(v[0],before[0])};
   }
   const lit=()=>{if(card.parentNode===$('#atgrid'))glow(k.key)};
   card.onpointerenter=card.onfocusin=lit;card.onfocusout=()=>glow('');
@@ -358,7 +358,7 @@ function said(key,v){
 }
 const changed=d=>words(d.key)+(d.to==null?' is not in it any more':d.from==null?' → '+said(d.key,d.to):d.to.length>1&&said(d.key,d.to)==='curve'?', new curve':` ${said(d.key,d.from)} → ${said(d.key,d.to)}`);
 function step(e){
-  const c=e.changes,v=e.version,many=c.length===1?changed(c[0]):c.length?c.length+' values':'no changes',on=v?v+': ':'';
+  const c=e.changes,v=e.version,many=c.length===1?(!v&&c[0].to==null?words(c[0].key)+' back to the default':changed(c[0])):c.length?c.length+' values':'no changes',on=v?v+': ':'';
   return{try:'New version '+v,take:`Took ${v}: ${many}`,drop:'Dropped '+v,set:on+many,undo:on+many,undoAll:on+'Undid all: '+many,restore:'Went back: '+many,
     back:'Took back: '+(c.length?many:'version '+v),forward:'Did again: '+(c.length?many:'version '+v)}[e.do]||e.do;
 }
@@ -445,7 +445,7 @@ function render(){
     put($('#time'),{max:String(s.len)});if(!scrubbing)put($('#time'),{value:String(s.pos)});
     put($('#clock'),{textContent:sec(s.pos)+' / '+sec(s.len)+' s'});
     const key=JSON.stringify([s.marks,s.len]);
-    if(key!==drawnMarks){drawnMarks=key;$('#marks').replaceChildren(...s.marks.filter(m=>m.tick<=s.len).map(m=>el('span',{className:m.tick>s.len*.75?'late':'',textContent:m.name==='Press'?'▾':m.tick>s.len*.75?m.name+' ▾':'▾ '+m.name,style:`left:${m.tick/s.len*100}%`})))}
+    if(key!==drawnMarks){drawnMarks=key;$('#marks').replaceChildren(...s.marks.filter(m=>m.tick<=s.len).map(m=>el('span',{className:m.tick>s.len*.75?'late':'',textContent:m.name==='Press'?'▾':m.tick>s.len*.75?m.name+' ▾':'▾ '+m.name,style:`left:${m.tick/s.len*100}%`})));}
     notes(s);
   }
   for(const b of $('#speeds').children)put(b,{ariaPressed:String(+b.dataset.v===s.speed)});
@@ -460,7 +460,7 @@ function render(){
     const by=k.by&&k.by!=='person'&&k.by!=='file'?k.by:'';if((r.card.dataset.by||'')!==by){if(by)r.card.dataset.by=by;else delete r.card.dataset.by}
     put(r.was,{textContent:ch&&k.kind==='number'?'was '+fmt(k.before[0]):''});
     // Draw again only for news, or after the person let go of this value.
-    if(busy===k.key||waits[k.key]||Date.now()-(edited[k.key]||0)<=500)r.drawn=null;else{const now=k.value+'|'+k.before;if(r.drawn!==now){r.drawn=now;r.show(k.value,k.before)}}}
+    if(busy===k.key||waits[k.key]||Date.now()-(edited[k.key]||0)<=500)r.drawn=null;else{const now=k.value+'|'+k.before+'|'+k.def;if(r.drawn!==now){r.drawn=now;r.show(k.value,k.before,k)}}}
 }
 for(const[v,t]of[[.1,'1/10 speed'],[.25,'1/4'],[.5,'1/2'],[1,'Full']]){const b=el('button',{textContent:t,onclick:()=>send('speed',{n:v})});b.dataset.v=v;$('#speeds').append(b)}
 $('#live').onclick=()=>send('play');
