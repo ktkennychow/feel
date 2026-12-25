@@ -1,8 +1,8 @@
 # Handoff, 2026-12-25: a game with hundreds of values
 
 ## Attention
-- The work is on the branch `scale-many-values`, not on `main`. Another project builds from the `main` checkout through `go.work`, so land it when its builds are idle.
-- Nothing is pushed or released. The Linux and Windows checks have not run on these commits.
+- Merged into `main` on 2026-12-25. Not released: there is no new tag. If `git status` says `main` is ahead of GitHub, it still needs a push.
+- Look at the checks on GitHub before tagging, since they are the first Linux and Windows runs of this work.
 - After landing, restart a lab that is open. "Rebuild after a code change" alone keeps the old lab with the new library.
 
 ## Done
@@ -40,7 +40,7 @@ then press `more` and `next` a few times, `word`, keep the last 6 s, and ask `/a
 - Proposed, not done: a seeded test in `cmd/feel/log_test.go` that runs many histories and checks that going all the way back restores the start. A temporary one found the lost step in `b8f3572`.
 
 ## Next step
-Land the branch on `main`, then ask the owner whether to release it.
+Ask the owner whether to release it. `AGENTS.md` has the steps.
 
 ## Decisions
 | When | Decision | Why | Evidence | Result |
@@ -59,7 +59,7 @@ Each suspected problem measured, what failed fixed or written down, checks green
 `go vet`, `go vet -tags ebitenginevmguest`, `go test ./...` and `go test -tags ebitenginevmguest .` pass on macOS (run on this branch's last commit).
 
 ## Worktree cleanup
-The temporary worktree and builds were removed. The branch stays.
+The temporary worktrees, builds and the branch were removed.
 
 ## New words people see
 - In the answer to pointing: "It ran out of time before it could check N values that may matter only in movement."
@@ -69,4 +69,4 @@ The temporary worktree and builds were removed. The branch stays.
 https://claude.ai/artifact/1UyLmpuUu8dzbPQXKbHAZJ (private to the owner).
 
 ## To continue
-> Work in the `feel` repository. Read `AGENTS.md` and `docs/handoffs/2026-12-25-many-values.md`. The branch `scale-many-values` holds reviewed fixes. Check with the owner that no build is using the checkout, fast-forward `main` to it, run the checks, and ask before any push or release.
+> Work in the `feel` repository. Read `AGENTS.md` and `docs/handoffs/2026-12-25-many-values.md`. The fixes are on `main`. Check that the workflow on GitHub passed, and ask the owner before any tag or release.
